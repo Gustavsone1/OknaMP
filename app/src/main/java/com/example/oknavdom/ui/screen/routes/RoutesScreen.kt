@@ -40,6 +40,7 @@ import com.example.oknavdom.domain.model.CrewMember
 import com.example.oknavdom.ui.screen.order.OrderItemsDialog
 import com.example.oknavdom.ui.screen.order.SpecificationDialog
 import com.example.oknavdom.ui.screen.routes.OrderStatistics
+import com.example.oknavdom.ui.screen.routes.StopWithInfo
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -53,6 +54,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.oknavdom.R
 import com.example.oknavdom.domain.model.Route
+import com.example.oknavdom.domain.model.Stop
 import com.example.oknavdom.domain.model.Order
 import com.example.oknavdom.domain.model.OrderStatus
 import com.example.oknavdom.ui.theme.DeliveredCardBackground
@@ -264,31 +266,26 @@ fun RoutesScreen(
                             OrderStatisticsCard(statistics = uiState.orderStatistics)
                         }
                         
+                        // Отображаем остановки с заказами
                         items(
-                            items = uiState.sortedOrders,
-                            key = { it.order.id }
-                        ) { orderWithInfo ->
-                            AnimatedVisibility(
-                                visible = true,
-                                enter = fadeIn(animationSpec = tween(300)),
-                                exit = fadeOut(animationSpec = tween(300))
-                            ) {
-                                OrderCard(
-                                    orderWithInfo = orderWithInfo,
-                                    onMarkAsDelivered = { viewModel.markOrderAsDelivered(it) },
-                                    onCancelStatus = { viewModel.cancelOrderStatus(it) },
-                                    onShowDetails = { viewModel.showOrderDetailsDialog(it) },
-                                    onScanQr = { orderId -> 
-                                        val order = uiState.sortedOrders.find { it.order.id == orderId }
-                                        order?.let { orderWithInfo ->
-                                            showScanDialogForOrder(orderId, orderWithInfo.order.items)
-                                        }
-                                    },
-                                    onShowOrderItems = { viewModel.showOrderItemsDialog(it) },
-                                    isAnimating = uiState.animatingOrderId == orderWithInfo.order.id,
-                                    isFullyScanned = scannedOrders.contains(orderWithInfo.order.id)
-                                )
-                            }
+                            items = uiState.sortedStops,
+                            key = { it.stop.id }
+                        ) { stopWithInfo ->
+                            StopCard(
+                                stopWithInfo = stopWithInfo,
+                                onMarkAsDelivered = { viewModel.markOrderAsDelivered(it) },
+                                onCancelStatus = { viewModel.cancelOrderStatus(it) },
+                                onShowDetails = { viewModel.showOrderDetailsDialog(it) },
+                                onScanQr = { orderId -> 
+                                    val order = uiState.sortedOrders.find { it.order.id == orderId }
+                                    order?.let { orderWithInfo ->
+                                        showScanDialogForOrder(orderId, orderWithInfo.order.items)
+                                    }
+                                },
+                                onShowOrderItems = { viewModel.showOrderItemsDialog(it) },
+                                animatingOrderId = uiState.animatingOrderId,
+                                scannedOrders = scannedOrders
+                            )
                         }
                     }
                 }
@@ -881,5 +878,95 @@ fun StatisticItem(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+}
+
+@Composable
+private fun StopCard(
+    stopWithInfo: StopWithInfo,
+    onMarkAsDelivered: (String) -> Unit,
+    onCancelStatus: (String) -> Unit,
+    onShowDetails: (String) -> Unit,
+    onScanQr: (String) -> Unit,
+    onShowOrderItems: (String) -> Unit,
+    animatingOrderId: String?,
+    scannedOrders: Set<String>
+) {
+    val stop = stopWithInfo.stop
+    
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp)
+        ) {
+            // Заголовок остановки
+            Text(
+                text = "Остановка ${stopWithInfo.stopPosition + 1}",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+            )
+            
+            Spacer(modifier = Modifier.height(8.dp))
+            
+            // Адрес остановки
+            Text(
+                text = stringResource(R.string.delivery_address),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = stop.address,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+            
+            // Временной интервал остановки
+            Text(
+                text = stringResource(R.string.delivery_time_interval),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = stop.deliveryTime,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(bottom = 12.dp)
+            )
+            
+            // Количество заказов на остановке
+            Text(
+                text = "Заказов: ${stop.orders.size}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+            
+            // Список заказов
+            stopWithInfo.orders.forEach { orderWithInfo ->
+                OrderCard(
+                    orderWithInfo = orderWithInfo,
+                    onMarkAsDelivered = onMarkAsDelivered,
+                    onCancelStatus = onCancelStatus,
+                    onShowDetails = onShowDetails,
+                    onScanQr = onScanQr,
+                    onShowOrderItems = onShowOrderItems,
+                    isAnimating = animatingOrderId == orderWithInfo.order.id,
+                    isFullyScanned = scannedOrders.contains(orderWithInfo.order.id)
+                )
+                
+                if (orderWithInfo != stopWithInfo.orders.last()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+            }
+        }
     }
 }

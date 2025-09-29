@@ -3,6 +3,7 @@ package com.example.oknavdom.ui.screen.routes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.oknavdom.domain.model.Route
+import com.example.oknavdom.domain.model.Stop
 import com.example.oknavdom.domain.model.Order
 import com.example.oknavdom.domain.model.OrderStatus
 import com.example.oknavdom.domain.usecase.GetRoutesUseCase
@@ -26,11 +27,13 @@ class RoutesViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(isLoading = true, error = null)
             
             getRoutesUseCase(date).onSuccess { routes ->
-                val sortedOrders = getSortedOrders(routes)
-                val statistics = calculateOrderStatistics(sortedOrders)
+                val sortedStops = getSortedOrders(routes)
+                val allOrders = sortedStops.flatMap { it.orders }
+                val statistics = calculateOrderStatistics(allOrders)
                 _uiState.value = _uiState.value.copy(
                     routes = routes,
-                    sortedOrders = sortedOrders,
+                    sortedStops = sortedStops,
+                    sortedOrders = allOrders, // Оставляем для обратной совместимости
                     orderStatistics = statistics,
                     isLoading = false,
                     error = null
@@ -57,18 +60,24 @@ class RoutesViewModel @Inject constructor(
             preventScroll = true
         )
         
-        // Обновляем статус заказа, сохраняя позицию в маршруте
-        val updatedOrders = currentState.sortedOrders.map { orderWithInfo ->
-            if (orderWithInfo.order.id == orderId) {
-                orderWithInfo.copy(status = OrderStatus.DELIVERED)
-            } else {
-                orderWithInfo
+        // Обновляем статус заказа в структуре остановок
+        val updatedStops = currentState.sortedStops.map { stopWithInfo ->
+            val updatedOrders = stopWithInfo.orders.map { orderWithInfo ->
+                if (orderWithInfo.order.id == orderId) {
+                    orderWithInfo.copy(status = OrderStatus.DELIVERED)
+                } else {
+                    orderWithInfo
+                }
             }
+            stopWithInfo.copy(orders = updatedOrders)
         }
-        val updatedStatistics = calculateOrderStatistics(updatedOrders)
+        
+        val allOrders = updatedStops.flatMap { it.orders }
+        val updatedStatistics = calculateOrderStatistics(allOrders)
         
         _uiState.value = currentState.copy(
-            sortedOrders = updatedOrders,
+            sortedStops = updatedStops,
+            sortedOrders = allOrders, // Оставляем для обратной совместимости
             orderStatistics = updatedStatistics,
             animatingOrderId = orderId,
             preventScroll = true
@@ -78,17 +87,23 @@ class RoutesViewModel @Inject constructor(
         viewModelScope.launch {
             kotlinx.coroutines.delay(500)
             
-            val finalSortedOrders = updatedOrders.sortedWith(
-                compareBy<OrderWithInfo> { orderWithInfo ->
-                    when (orderWithInfo.status) {
-                        OrderStatus.DELIVERED -> 1  // Доставленные в конец
-                        else -> 0                   // Активные в начало
-                    }
-                }.thenBy { it.routePosition } // Сортируем по позиции в маршруте
-            )
+            val finalSortedStops = updatedStops.map { stopWithInfo ->
+                val sortedOrders = stopWithInfo.orders.sortedWith(
+                    compareBy<OrderWithInfo> { orderWithInfo ->
+                        when (orderWithInfo.status) {
+                            OrderStatus.DELIVERED -> 1  // Доставленные в конец
+                            else -> 0                   // Активные в начало
+                        }
+                    }.thenBy { it.routePosition } // Сортируем по позиции в маршруте
+                )
+                stopWithInfo.copy(orders = sortedOrders)
+            }
+            
+            val finalAllOrders = finalSortedStops.flatMap { it.orders }
             
             _uiState.value = _uiState.value.copy(
-                sortedOrders = finalSortedOrders,
+                sortedStops = finalSortedStops,
+                sortedOrders = finalAllOrders, // Оставляем для обратной совместимости
                 animatingOrderId = null,
                 preventScroll = false
             )
@@ -98,27 +113,24 @@ class RoutesViewModel @Inject constructor(
     fun cancelOrderStatus(orderId: String) {
         val currentState = _uiState.value
         
-        val updatedOrders = currentState.sortedOrders.map { orderWithInfo ->
-            if (orderWithInfo.order.id == orderId) {
-                orderWithInfo.copy(status = OrderStatus.PENDING)
-            } else {
-                orderWithInfo
+        // Обновляем статус заказа в структуре остановок
+        val updatedStops = currentState.sortedStops.map { stopWithInfo ->
+            val updatedOrders = stopWithInfo.orders.map { orderWithInfo ->
+                if (orderWithInfo.order.id == orderId) {
+                    orderWithInfo.copy(status = OrderStatus.PENDING)
+                } else {
+                    orderWithInfo
+                }
             }
+            stopWithInfo.copy(orders = updatedOrders)
         }
         
-        // Сортируем: сначала активные заказы (не доставленные), потом доставленные
-        val sortedOrders = updatedOrders.sortedWith(
-            compareBy<OrderWithInfo> { orderWithInfo ->
-                when (orderWithInfo.status) {
-                    OrderStatus.DELIVERED -> 1  // Доставленные в конец
-                    else -> 0                   // Активные в начало
-                }
-            }.thenBy { it.routePosition } // Сортируем по позиции в маршруте
-        )
-        val updatedStatistics = calculateOrderStatistics(sortedOrders)
+        val allOrders = updatedStops.flatMap { it.orders }
+        val updatedStatistics = calculateOrderStatistics(allOrders)
         
         _uiState.value = currentState.copy(
-            sortedOrders = sortedOrders,
+            sortedStops = updatedStops,
+            sortedOrders = allOrders, // Оставляем для обратной совместимости
             orderStatistics = updatedStatistics
         )
     }
@@ -170,17 +182,23 @@ class RoutesViewModel @Inject constructor(
                 preventScroll = true
             )
             
-            // Обновляем статус заказа
-            val updatedOrders = currentState.sortedOrders.map { orderWithInfo ->
-                if (orderWithInfo.order.id == orderId) {
-                    orderWithInfo.copy(status = status)
-                } else {
-                    orderWithInfo
+            // Обновляем статус заказа в структуре остановок
+            val updatedStops = currentState.sortedStops.map { stopWithInfo ->
+                val updatedOrders = stopWithInfo.orders.map { orderWithInfo ->
+                    if (orderWithInfo.order.id == orderId) {
+                        orderWithInfo.copy(status = status)
+                    } else {
+                        orderWithInfo
+                    }
                 }
+                stopWithInfo.copy(orders = updatedOrders)
             }
 
+            val allOrders = updatedStops.flatMap { it.orders }
+
             _uiState.value = currentState.copy(
-                sortedOrders = updatedOrders,
+                sortedStops = updatedStops,
+                sortedOrders = allOrders, // Оставляем для обратной совместимости
                 animatingOrderId = orderId,
                 preventScroll = true,
                 showOrderDetailsDialog = false,
@@ -192,19 +210,25 @@ class RoutesViewModel @Inject constructor(
             viewModelScope.launch {
                 kotlinx.coroutines.delay(500)
                 
-                val finalSortedOrders = updatedOrders.sortedWith(
-                    compareBy<OrderWithInfo> { orderWithInfo ->
-                        when (orderWithInfo.status) {
-                            OrderStatus.DELIVERED, OrderStatus.CANCELLED, 
-                            OrderStatus.POSTPONED, OrderStatus.CUSTOMER_ABSENT, 
-                            OrderStatus.WRONG_ADDRESS -> 1  // Отмененные/доставленные в конец
-                            else -> 0                       // Активные в начало
-                        }
-                    }.thenBy { it.routePosition } // Сортируем по позиции в маршруте
-                )
+                val finalSortedStops = updatedStops.map { stopWithInfo ->
+                    val sortedOrders = stopWithInfo.orders.sortedWith(
+                        compareBy<OrderWithInfo> { orderWithInfo ->
+                            when (orderWithInfo.status) {
+                                OrderStatus.DELIVERED, OrderStatus.CANCELLED, 
+                                OrderStatus.POSTPONED, OrderStatus.CUSTOMER_ABSENT, 
+                                OrderStatus.WRONG_ADDRESS -> 1  // Отмененные/доставленные в конец
+                                else -> 0                       // Активные в начало
+                            }
+                        }.thenBy { it.routePosition } // Сортируем по позиции в маршруте
+                    )
+                    stopWithInfo.copy(orders = sortedOrders)
+                }
+
+                val finalAllOrders = finalSortedStops.flatMap { it.orders }
 
                 _uiState.value = _uiState.value.copy(
-                    sortedOrders = finalSortedOrders,
+                    sortedStops = finalSortedStops,
+                    sortedOrders = finalAllOrders, // Оставляем для обратной совместимости
                     animatingOrderId = null,
                     preventScroll = false
                 )
@@ -212,38 +236,34 @@ class RoutesViewModel @Inject constructor(
         }
     }
     
-    private fun getSortedOrders(routes: List<Route>): List<OrderWithInfo> {
-        val allOrdersWithInfo = mutableListOf<OrderWithInfo>()
-        var position = 0
+    private fun getSortedOrders(routes: List<Route>): List<StopWithInfo> {
+        val allStopsWithInfo = mutableListOf<StopWithInfo>()
+        var stopPosition = 0
         
-        // Сохраняем порядок маршрута: сначала по маршрутам, потом по остановкам, потом по заказам
+        // Сохраняем порядок маршрута: сначала по маршрутам, потом по остановкам
         routes.forEach { route ->
             route.stops.forEach { stop ->
-                stop.orders.forEach { order ->
-                    allOrdersWithInfo.add(
-                        OrderWithInfo(
-                            order = order,
-                            address = stop.address,
-                            deliveryTime = stop.deliveryTime,
-                            status = OrderStatus.PENDING, // Все заказы начинают с "ожидает"
-                            routePosition = position++ // Присваиваем позицию в маршруте
-                        )
+                val ordersWithInfo = stop.orders.mapIndexed { orderIndex, order ->
+                    OrderWithInfo(
+                        order = order,
+                        address = stop.address,
+                        deliveryTime = stop.deliveryTime,
+                        status = OrderStatus.PENDING, // Все заказы начинают с "ожидает"
+                        routePosition = stopPosition * 1000 + orderIndex // Присваиваем позицию в маршруте
                     )
                 }
+                
+                allStopsWithInfo.add(
+                    StopWithInfo(
+                        stop = stop,
+                        orders = ordersWithInfo,
+                        stopPosition = stopPosition++
+                    )
+                )
             }
         }
         
-        // Сортируем только по статусу, сохраняя порядок маршрута внутри каждой группы статусов
-        return allOrdersWithInfo.sortedWith(
-            compareBy<OrderWithInfo> { orderWithInfo ->
-                when (orderWithInfo.status) {
-                    OrderStatus.DELIVERED, OrderStatus.CANCELLED, 
-                    OrderStatus.POSTPONED, OrderStatus.CUSTOMER_ABSENT, 
-                    OrderStatus.WRONG_ADDRESS -> 1  // Отмененные/доставленные в конец
-                    else -> 0                       // Активные в начало
-                }
-            }.thenBy { it.routePosition } // Внутри каждой группы сортируем по позиции в маршруте
-        )
+        return allStopsWithInfo
     }
     
     private fun calculateOrderStatistics(orders: List<OrderWithInfo>): OrderStatistics {
@@ -263,7 +283,8 @@ class RoutesViewModel @Inject constructor(
 
 data class RoutesUiState(
     val routes: List<Route> = emptyList(),
-    val sortedOrders: List<OrderWithInfo> = emptyList(),
+    val sortedStops: List<StopWithInfo> = emptyList(),
+    val sortedOrders: List<OrderWithInfo> = emptyList(), // Оставляем для обратной совместимости
     val isLoading: Boolean = false,
     val error: String? = null,
     val showOrderDetailsDialog: Boolean = false,
@@ -281,6 +302,12 @@ data class OrderStatistics(
     val deliveredOrders: Int = 0,
     val pendingOrders: Int = 0,
     val otherStatusOrders: Int = 0
+)
+
+data class StopWithInfo(
+    val stop: Stop,
+    val orders: List<OrderWithInfo>,
+    val stopPosition: Int = 0 // Позиция остановки в маршруте
 )
 
 data class OrderWithInfo(
