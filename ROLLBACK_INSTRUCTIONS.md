@@ -2,8 +2,8 @@
 
 ## Текущее состояние
 - **Текущая ветка**: `fix-json-structure`
-- **Последний коммит**: `69e1f0e` - "Implement individual order status display with stop-level management"
-- **APK версия**: v1.12-individual-order-status.apk
+- **Последний коммит**: `464a980` - "Fix stop-level status management and move animation to stops"
+- **APK версия**: v1.13-stop-level-animation.apk
 
 ## Как откатиться к предыдущей версии
 
@@ -38,8 +38,8 @@ git checkout -b rollback-to-original
    - Изменен UI для отображения иерархической структуры
    - Добавлены импорты для новых типов данных
 
-3. `apk-releases/Okna-v-Dom-Courier-v1.12-individual-order-status.apk`
-   - Новая версия APK с отображением индивидуальных статусов заказов и управлением на уровне остановки
+3. `apk-releases/Okna-v-Dom-Courier-v1.13-stop-level-animation.apk`
+   - Новая версия APK с исправленной логикой управления статусами и анимацией на уровне остановок
 
 ## Восстановление после отката
 

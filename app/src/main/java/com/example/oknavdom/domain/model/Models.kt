@@ -26,6 +26,8 @@ data class Stop(
     val id: String,
     val address: String,
     val deliveryTime: String, // Временной интервал доставки
+    val customerName: String, // Имя заказчика (берется из первого заказа)
+    val contactPerson: ContactPerson, // Контакты принимающего лица (берется из первого заказа)
     val orders: List<Order>
 )
 

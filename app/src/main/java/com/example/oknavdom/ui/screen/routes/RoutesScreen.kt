@@ -413,22 +413,6 @@ private fun OrderCard(
                         }
                 )
                 
-                // Информация о заказчике
-                Text(
-                    text = "Заказчик: ${order.customerName}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
-                
-                // Контактное лицо
-                Text(
-                    text = "Контакт: ${order.contactPerson.name}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
-                
                 // Количество товаров
                 Text(
                     text = "Товаров: ${order.items.size}",
@@ -900,6 +884,22 @@ private fun StopCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(bottom = 12.dp)
+            )
+            
+            // Информация о заказчике
+            Text(
+                text = "Заказчик: ${stop.customerName}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+            
+            // Контактное лицо
+            Text(
+                text = "Контакт: ${stop.contactPerson.name}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 8.dp)
             )
             
             // Количество заказов на остановке и статус

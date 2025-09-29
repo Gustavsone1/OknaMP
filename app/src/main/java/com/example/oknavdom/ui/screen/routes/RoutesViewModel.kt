@@ -6,6 +6,7 @@ import com.example.oknavdom.domain.model.Route
 import com.example.oknavdom.domain.model.Stop
 import com.example.oknavdom.domain.model.Order
 import com.example.oknavdom.domain.model.OrderStatus
+import com.example.oknavdom.domain.model.ContactPerson
 import com.example.oknavdom.domain.usecase.GetRoutesUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -387,9 +388,22 @@ class RoutesViewModel @Inject constructor(
                     else -> OrderStatus.PENDING
                 }
                 
+                // Создаем остановку с информацией о заказчике и контакте из первого заказа
+                val stopWithCustomerInfo = if (stop.orders.isNotEmpty()) {
+                    stop.copy(
+                        customerName = stop.orders.first().customerName,
+                        contactPerson = stop.orders.first().contactPerson
+                    )
+                } else {
+                    stop.copy(
+                        customerName = "Не указано",
+                        contactPerson = ContactPerson("Не указано", "Не указано")
+                    )
+                }
+                
                 allStopsWithInfo.add(
                     StopWithInfo(
-                        stop = stop,
+                        stop = stopWithCustomerInfo,
                         orders = ordersWithInfo,
                         stopPosition = stopPosition++,
                         status = stopStatus
