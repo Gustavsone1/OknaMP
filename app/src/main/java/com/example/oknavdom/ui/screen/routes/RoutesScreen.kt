@@ -271,23 +271,29 @@ fun RoutesScreen(
                             items = uiState.sortedStops,
                             key = { it.stop.id }
                         ) { stopWithInfo ->
-                            StopCard(
-                                stopWithInfo = stopWithInfo,
-                                onMarkStopAsDelivered = { viewModel.markStopAsDelivered(it) },
-                                onCancelStopStatus = { viewModel.cancelStopStatus(it) },
-                                onMarkAsDelivered = { viewModel.markOrderAsDelivered(it) },
-                                onCancelStatus = { viewModel.cancelOrderStatus(it) },
-                                onShowDetails = { viewModel.showOrderDetailsDialog(it) },
-                                onScanQr = { orderId -> 
-                                    val order = uiState.sortedOrders.find { it.order.id == orderId }
-                                    order?.let { orderWithInfo ->
-                                        showScanDialogForOrder(orderId, orderWithInfo.order.items)
-                                    }
-                                },
-                                onShowOrderItems = { viewModel.showOrderItemsDialog(it) },
-                                animatingOrderId = uiState.animatingOrderId,
-                                scannedOrders = scannedOrders
-                            )
+                            AnimatedVisibility(
+                                visible = true,
+                                enter = fadeIn(animationSpec = tween(300)),
+                                exit = fadeOut(animationSpec = tween(300))
+                            ) {
+                                StopCard(
+                                    stopWithInfo = stopWithInfo,
+                                    onMarkStopAsDelivered = { viewModel.markStopAsDelivered(it) },
+                                    onCancelStopStatus = { viewModel.cancelStopStatus(it) },
+                                    onMarkAsDelivered = { viewModel.markOrderAsDelivered(it) },
+                                    onCancelStatus = { viewModel.cancelOrderStatus(it) },
+                                    onShowDetails = { viewModel.showOrderDetailsDialog(it) },
+                                    onScanQr = { orderId -> 
+                                        val order = uiState.sortedOrders.find { it.order.id == orderId }
+                                        order?.let { orderWithInfo ->
+                                            showScanDialogForOrder(orderId, orderWithInfo.order.items)
+                                        }
+                                    },
+                                    onShowOrderItems = { viewModel.showOrderItemsDialog(it) },
+                                    animatingStopId = uiState.animatingStopId,
+                                    scannedOrders = scannedOrders
+                                )
+                            }
                         }
                     }
                 }
@@ -376,48 +382,12 @@ private fun OrderCard(
     val address = orderWithInfo.address
     val deliveryTime = orderWithInfo.deliveryTime
     
-    // Анимация масштаба - заказ становится меньше
-    val scale by animateFloatAsState(
-        targetValue = if (isAnimating) 0.8f else 1f,
-        animationSpec = tween(400),
-        label = "scale"
-    )
-    
-    // Анимация прозрачности - заказ становится полупрозрачным
-    val cardAlpha by animateFloatAsState(
-        targetValue = if (isAnimating) 0.6f else 1f,
-        animationSpec = tween(400),
-        label = "alpha"
-    )
-    
-    // Анимированный цвет карточки в зависимости от статуса
-    val cardColor by animateFloatAsState(
-        targetValue = if (orderWithInfo.status == OrderStatus.DELIVERED) 1f else 0f,
-        animationSpec = tween(500),
-        label = "cardColor"
-    )
-    
-    val animatedCardColor = if (cardColor > 0.5f) {
-        DeliveredCardBackground // Зеленый фон для доставленных заказов
-    } else {
-        Color.White // Белый фон для активных заказов
-    }
-    
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-                alpha = cardAlpha
-            }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = Color.White, // Простой белый фон без анимации
+        shadowElevation = 4.dp
     ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.medium,
-            color = animatedCardColor,
-            shadowElevation = 4.dp
-        ) {
         Box(
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -555,7 +525,6 @@ private fun OrderCard(
                     }
                 }
             }
-        }
         }
     }
 }
@@ -843,18 +812,55 @@ private fun StopCard(
     onShowDetails: (String) -> Unit,
     onScanQr: (String) -> Unit,
     onShowOrderItems: (String) -> Unit,
-    animatingOrderId: String?,
+    animatingStopId: String?,
     scannedOrders: Set<String>
 ) {
     val stop = stopWithInfo.stop
+    val isAnimating = animatingStopId == stop.id
     
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer
-        )
+    // Анимация масштаба - остановка становится меньше
+    val scale by animateFloatAsState(
+        targetValue = if (isAnimating) 0.8f else 1f,
+        animationSpec = tween(400),
+        label = "scale"
+    )
+    
+    // Анимация прозрачности - остановка становится полупрозрачной
+    val cardAlpha by animateFloatAsState(
+        targetValue = if (isAnimating) 0.6f else 1f,
+        animationSpec = tween(400),
+        label = "alpha"
+    )
+    
+    // Анимированный цвет карточки в зависимости от статуса
+    val cardColor by animateFloatAsState(
+        targetValue = if (stopWithInfo.status == OrderStatus.DELIVERED) 1f else 0f,
+        animationSpec = tween(500),
+        label = "cardColor"
+    )
+    
+    val animatedCardColor = if (cardColor > 0.5f) {
+        DeliveredCardBackground // Зеленый фон для доставленных остановок
+    } else {
+        MaterialTheme.colorScheme.primaryContainer // Обычный фон для активных остановок
+    }
+    
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                alpha = cardAlpha
+            }
     ) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = animatedCardColor
+            )
+        ) {
         Column(
             modifier = Modifier.padding(16.dp)
         ) {
@@ -942,52 +948,34 @@ private fun StopCard(
                     .padding(bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (stopWithInfo.status == OrderStatus.DELIVERED) {
-                    // Если остановка доставлена, показываем кнопку "Отменить статус"
-                    OutlinedButton(
-                        onClick = { onCancelStopStatus(stop.id) },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error
-                        )
-                    ) {
-                        Text(
-                            text = stringResource(R.string.cancel_status),
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1
-                        )
-                    }
-                } else if (stopWithInfo.status in listOf(OrderStatus.CANCELLED, OrderStatus.POSTPONED, 
-                                                      OrderStatus.CUSTOMER_ABSENT, OrderStatus.WRONG_ADDRESS)) {
-                    // Если остановка отменена, показываем кнопку "Отменить статус"
-                    OutlinedButton(
-                        onClick = { onCancelStopStatus(stop.id) },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error
-                        )
-                    ) {
-                        Text(
-                            text = stringResource(R.string.cancel_status),
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1
-                        )
-                    }
-                } else {
-                    // Если остановка активна, показываем кнопку "Доставлено" для всех заказов
-                    OutlinedButton(
-                        onClick = { onMarkStopAsDelivered(stop.id) },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.primary
-                        )
-                    ) {
-                        Text(
-                            text = "Все доставлено",
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1
-                        )
-                    }
+                // Кнопка "Все доставлено" - всегда активна
+                OutlinedButton(
+                    onClick = { onMarkStopAsDelivered(stop.id) },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.primary
+                    )
+                ) {
+                    Text(
+                        text = "Все доставлено",
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1
+                    )
+                }
+                
+                // Кнопка "Отменить статус" - всегда активна
+                OutlinedButton(
+                    onClick = { onCancelStopStatus(stop.id) },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Text(
+                        text = stringResource(R.string.cancel_status),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1
+                    )
                 }
             }
             
@@ -1000,7 +988,7 @@ private fun StopCard(
                     onShowDetails = onShowDetails,
                     onScanQr = onScanQr,
                     onShowOrderItems = onShowOrderItems,
-                    isAnimating = animatingOrderId == orderWithInfo.order.id,
+                    isAnimating = false, // Убираем анимацию из заказов
                     isFullyScanned = scannedOrders.contains(orderWithInfo.order.id)
                 )
                 
@@ -1008,6 +996,7 @@ private fun StopCard(
                     Spacer(modifier = Modifier.height(8.dp))
                 }
             }
+        }
         }
     }
 }

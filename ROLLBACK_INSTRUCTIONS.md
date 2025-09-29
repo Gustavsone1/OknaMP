@@ -2,8 +2,8 @@
 
 ## Текущее состояние
 - **Текущая ветка**: `fix-json-structure`
-- **Последний коммит**: `3e6b830` - "Implement smart status management for stops and orders"
-- **APK версия**: v1.11-smart-status-management.apk
+- **Последний коммит**: `69e1f0e` - "Implement individual order status display with stop-level management"
+- **APK версия**: v1.12-individual-order-status.apk
 
 ## Как откатиться к предыдущей версии
 
@@ -38,8 +38,8 @@ git checkout -b rollback-to-original
    - Изменен UI для отображения иерархической структуры
    - Добавлены импорты для новых типов данных
 
-3. `apk-releases/Okna-v-Dom-Courier-v1.11-smart-status-management.apk`
-   - Новая версия APK с умным управлением статусами остановок и заказов
+3. `apk-releases/Okna-v-Dom-Courier-v1.12-individual-order-status.apk`
+   - Новая версия APK с отображением индивидуальных статусов заказов и управлением на уровне остановки
 
 ## Восстановление после отката
 

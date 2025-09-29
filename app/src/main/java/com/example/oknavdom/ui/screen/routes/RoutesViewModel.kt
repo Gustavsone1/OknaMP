@@ -191,6 +191,12 @@ class RoutesViewModel @Inject constructor(
     fun markStopAsDelivered(stopId: String) {
         val currentState = _uiState.value
         
+        // Сначала запускаем анимацию
+        _uiState.value = currentState.copy(
+            animatingStopId = stopId,
+            preventScroll = true
+        )
+        
         // Находим остановку и устанавливаем статус DELIVERED всем заказам
         val updatedStops = currentState.sortedStops.map { stopWithInfo ->
             if (stopWithInfo.stop.id == stopId) {
@@ -212,34 +218,48 @@ class RoutesViewModel @Inject constructor(
         _uiState.value = currentState.copy(
             sortedStops = updatedStops,
             sortedOrders = allOrders,
-            orderStatistics = updatedStatistics
+            orderStatistics = updatedStatistics,
+            animatingStopId = stopId,
+            preventScroll = true
         )
+        
+        // Через 500ms (после завершения анимации) перемещаем остановку вниз
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(500)
+            
+            val finalSortedStops = updatedStops.sortedWith(
+                compareBy<StopWithInfo> { stopWithInfo ->
+                    when (stopWithInfo.status) {
+                        OrderStatus.DELIVERED -> 1  // Доставленные в конец
+                        else -> 0                   // Активные в начало
+                    }
+                }.thenBy { it.stopPosition } // Сортируем по позиции в маршруте
+            )
+            
+            val finalAllOrders = finalSortedStops.flatMap { it.orders }
+            
+            _uiState.value = _uiState.value.copy(
+                sortedStops = finalSortedStops,
+                sortedOrders = finalAllOrders,
+                animatingStopId = null,
+                preventScroll = false
+            )
+        }
     }
     
     fun cancelStopStatus(stopId: String) {
         val currentState = _uiState.value
         
-        // Находим остановку и сбрасываем статус только заказов со статусом DELIVERED
+        // Находим остановку и сбрасываем статус всех заказов на PENDING
         val updatedStops = currentState.sortedStops.map { stopWithInfo ->
             if (stopWithInfo.stop.id == stopId) {
                 val updatedOrders = stopWithInfo.orders.map { orderWithInfo ->
-                    // Сбрасываем только доставленные заказы, остальные оставляем как есть
-                    if (orderWithInfo.status == OrderStatus.DELIVERED) {
-                        orderWithInfo.copy(status = OrderStatus.PENDING)
-                    } else {
-                        orderWithInfo
-                    }
+                    // Сбрасываем все заказы на PENDING, независимо от текущего статуса
+                    orderWithInfo.copy(status = OrderStatus.PENDING)
                 }
                 
-                // Пересчитываем статус остановки на основе заказов
-                val stopStatus = when {
-                    updatedOrders.all { it.status == OrderStatus.DELIVERED } -> OrderStatus.DELIVERED
-                    updatedOrders.any { it.status in listOf(OrderStatus.CANCELLED, OrderStatus.POSTPONED, OrderStatus.CUSTOMER_ABSENT, OrderStatus.WRONG_ADDRESS) } -> OrderStatus.CANCELLED
-                    updatedOrders.any { it.status == OrderStatus.IN_PROGRESS } -> OrderStatus.IN_PROGRESS
-                    else -> OrderStatus.PENDING
-                }
-                
-                stopWithInfo.copy(orders = updatedOrders, status = stopStatus)
+                // Статус остановки становится PENDING после отмены
+                stopWithInfo.copy(orders = updatedOrders, status = OrderStatus.PENDING)
             } else {
                 stopWithInfo
             }
@@ -248,9 +268,21 @@ class RoutesViewModel @Inject constructor(
         val allOrders = updatedStops.flatMap { it.orders }
         val updatedStatistics = calculateOrderStatistics(allOrders)
         
+        // Сортируем: сначала активные остановки (не доставленные), потом доставленные
+        val sortedStops = updatedStops.sortedWith(
+            compareBy<StopWithInfo> { stopWithInfo ->
+                when (stopWithInfo.status) {
+                    OrderStatus.DELIVERED -> 1  // Доставленные в конец
+                    else -> 0                   // Активные в начало
+                }
+            }.thenBy { it.stopPosition } // Сортируем по позиции в маршруте
+        )
+        
+        val sortedAllOrders = sortedStops.flatMap { it.orders }
+        
         _uiState.value = currentState.copy(
-            sortedStops = updatedStops,
-            sortedOrders = allOrders,
+            sortedStops = sortedStops,
+            sortedOrders = sortedAllOrders,
             orderStatistics = updatedStatistics
         )
     }
@@ -393,7 +425,8 @@ data class RoutesUiState(
     val showOrderDetailsDialog: Boolean = false,
     val selectedOrderId: String? = null,
     val selectedStatus: OrderStatus? = null,
-    val animatingOrderId: String? = null,
+    val animatingOrderId: String? = null, // Оставляем для обратной совместимости
+    val animatingStopId: String? = null, // Анимация для остановок
     val preventScroll: Boolean = false,
     val showOrderItemsDialog: Boolean = false,
     val orderStatistics: OrderStatistics = OrderStatistics(),
