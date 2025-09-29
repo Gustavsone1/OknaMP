@@ -466,6 +466,46 @@ private fun OrderCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
+                
+                // Статус заказа
+                Text(
+                    text = stringResource(R.string.order_status),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                
+                // Анимированный текстовый индикатор статуса
+                val statusText = when (orderWithInfo.status) {
+                    OrderStatus.PENDING -> stringResource(R.string.status_pending)
+                    OrderStatus.IN_PROGRESS -> stringResource(R.string.status_in_progress)
+                    OrderStatus.DELIVERED -> stringResource(R.string.status_delivered)
+                    OrderStatus.CANCELLED -> stringResource(R.string.status_cancelled)
+                    OrderStatus.POSTPONED -> stringResource(R.string.status_cancelled_with_reason, stringResource(R.string.status_postponed))
+                    OrderStatus.CUSTOMER_ABSENT -> stringResource(R.string.status_cancelled_with_reason, stringResource(R.string.status_customer_absent))
+                    OrderStatus.WRONG_ADDRESS -> stringResource(R.string.status_cancelled_with_reason, stringResource(R.string.status_wrong_address))
+                }
+                
+                val statusColor = when (orderWithInfo.status) {
+                    OrderStatus.PENDING -> StatusPending
+                    OrderStatus.IN_PROGRESS -> StatusInProgress
+                    OrderStatus.DELIVERED -> StatusDelivered
+                    OrderStatus.CANCELLED, OrderStatus.POSTPONED, 
+                    OrderStatus.CUSTOMER_ABSENT, OrderStatus.WRONG_ADDRESS -> StatusCancelled
+                }
+                
+                AnimatedVisibility(
+                    visible = true,
+                    enter = fadeIn(animationSpec = tween(300)),
+                    exit = fadeOut(animationSpec = tween(300))
+                ) {
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = statusColor,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
             }
             
                    // Кнопки абсолютно справа, не влияют на основной контент

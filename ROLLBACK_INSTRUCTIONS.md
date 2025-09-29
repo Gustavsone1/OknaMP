@@ -2,8 +2,8 @@
 
 ## Текущее состояние
 - **Текущая ветка**: `fix-json-structure`
-- **Последний коммит**: `2613d43` - "Clean up order cards and move status to stop level"
-- **APK версия**: v1.10-clean-ui.apk
+- **Последний коммит**: `3e6b830` - "Implement smart status management for stops and orders"
+- **APK версия**: v1.11-smart-status-management.apk
 
 ## Как откатиться к предыдущей версии
 
@@ -38,8 +38,8 @@ git checkout -b rollback-to-original
    - Изменен UI для отображения иерархической структуры
    - Добавлены импорты для новых типов данных
 
-3. `apk-releases/Okna-v-Dom-Courier-v1.10-clean-ui.apk`
-   - Новая версия APK с очищенным UI и статусом на уровне остановки
+3. `apk-releases/Okna-v-Dom-Courier-v1.11-smart-status-management.apk`
+   - Новая версия APK с умным управлением статусами остановок и заказов
 
 ## Восстановление после отката
 

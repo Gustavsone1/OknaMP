@@ -191,27 +191,16 @@ class RoutesViewModel @Inject constructor(
     fun markStopAsDelivered(stopId: String) {
         val currentState = _uiState.value
         
-        // Находим остановку и обновляем только заказы со статусом PENDING
+        // Находим остановку и устанавливаем статус DELIVERED всем заказам
         val updatedStops = currentState.sortedStops.map { stopWithInfo ->
             if (stopWithInfo.stop.id == stopId) {
                 val updatedOrders = stopWithInfo.orders.map { orderWithInfo ->
-                    // Обновляем только заказы со статусом PENDING, остальные оставляем как есть
-                    if (orderWithInfo.status == OrderStatus.PENDING) {
-                        orderWithInfo.copy(status = OrderStatus.DELIVERED)
-                    } else {
-                        orderWithInfo
-                    }
+                    // Устанавливаем статус DELIVERED всем заказам на остановке
+                    orderWithInfo.copy(status = OrderStatus.DELIVERED)
                 }
                 
-                // Пересчитываем статус остановки
-                val stopStatus = when {
-                    updatedOrders.all { it.status == OrderStatus.DELIVERED } -> OrderStatus.DELIVERED
-                    updatedOrders.any { it.status in listOf(OrderStatus.CANCELLED, OrderStatus.POSTPONED, OrderStatus.CUSTOMER_ABSENT, OrderStatus.WRONG_ADDRESS) } -> OrderStatus.CANCELLED
-                    updatedOrders.any { it.status == OrderStatus.IN_PROGRESS } -> OrderStatus.IN_PROGRESS
-                    else -> OrderStatus.PENDING
-                }
-                
-                stopWithInfo.copy(orders = updatedOrders, status = stopStatus)
+                // Статус остановки всегда DELIVERED после нажатия "Все доставлено"
+                stopWithInfo.copy(orders = updatedOrders, status = OrderStatus.DELIVERED)
             } else {
                 stopWithInfo
             }
@@ -242,7 +231,7 @@ class RoutesViewModel @Inject constructor(
                     }
                 }
                 
-                // Пересчитываем статус остановки
+                // Пересчитываем статус остановки на основе заказов
                 val stopStatus = when {
                     updatedOrders.all { it.status == OrderStatus.DELIVERED } -> OrderStatus.DELIVERED
                     updatedOrders.any { it.status in listOf(OrderStatus.CANCELLED, OrderStatus.POSTPONED, OrderStatus.CUSTOMER_ABSENT, OrderStatus.WRONG_ADDRESS) } -> OrderStatus.CANCELLED
@@ -288,7 +277,7 @@ class RoutesViewModel @Inject constructor(
                     }
                 }
                 
-                // Пересчитываем статус остановки
+                // Пересчитываем статус остановки на основе заказов
                 val stopStatus = when {
                     updatedOrders.all { it.status == OrderStatus.DELIVERED } -> OrderStatus.DELIVERED
                     updatedOrders.any { it.status in listOf(OrderStatus.CANCELLED, OrderStatus.POSTPONED, OrderStatus.CUSTOMER_ABSENT, OrderStatus.WRONG_ADDRESS) } -> OrderStatus.CANCELLED
