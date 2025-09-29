@@ -2,8 +2,8 @@
 
 ## Текущее состояние
 - **Текущая ветка**: `fix-json-structure`
-- **Последний коммит**: `464a980` - "Fix stop-level status management and move animation to stops"
-- **APK версия**: v1.13-stop-level-animation.apk
+- **Последний коммит**: `773cdfd` - "Move customer and contact info from orders to stop level"
+- **APK версия**: v1.14-customer-info-on-stop.apk
 
 ## Как откатиться к предыдущей версии
 
@@ -38,8 +38,8 @@ git checkout -b rollback-to-original
    - Изменен UI для отображения иерархической структуры
    - Добавлены импорты для новых типов данных
 
-3. `apk-releases/Okna-v-Dom-Courier-v1.13-stop-level-animation.apk`
-   - Новая версия APK с исправленной логикой управления статусами и анимацией на уровне остановок
+3. `apk-releases/Okna-v-Dom-Courier-v1.14-customer-info-on-stop.apk`
+   - Новая версия APK с информацией о заказчике и контакте на уровне остановки
 
 ## Восстановление после отката
 

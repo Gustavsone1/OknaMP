@@ -826,7 +826,7 @@ private fun StopCard(
     val animatedCardColor = if (cardColor > 0.5f) {
         DeliveredCardBackground // Зеленый фон для доставленных остановок
     } else {
-        MaterialTheme.colorScheme.primaryContainer // Обычный фон для активных остановок
+        MaterialTheme.colorScheme.surfaceVariant // Тот же цвет, что и у статистики
     }
     
     Box(
