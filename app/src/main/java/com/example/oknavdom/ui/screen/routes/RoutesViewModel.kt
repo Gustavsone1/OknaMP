@@ -188,6 +188,84 @@ class RoutesViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(selectedStatus = status)
     }
 
+    fun markStopAsDelivered(stopId: String) {
+        val currentState = _uiState.value
+        
+        // Находим остановку и обновляем только заказы со статусом PENDING
+        val updatedStops = currentState.sortedStops.map { stopWithInfo ->
+            if (stopWithInfo.stop.id == stopId) {
+                val updatedOrders = stopWithInfo.orders.map { orderWithInfo ->
+                    // Обновляем только заказы со статусом PENDING, остальные оставляем как есть
+                    if (orderWithInfo.status == OrderStatus.PENDING) {
+                        orderWithInfo.copy(status = OrderStatus.DELIVERED)
+                    } else {
+                        orderWithInfo
+                    }
+                }
+                
+                // Пересчитываем статус остановки
+                val stopStatus = when {
+                    updatedOrders.all { it.status == OrderStatus.DELIVERED } -> OrderStatus.DELIVERED
+                    updatedOrders.any { it.status in listOf(OrderStatus.CANCELLED, OrderStatus.POSTPONED, OrderStatus.CUSTOMER_ABSENT, OrderStatus.WRONG_ADDRESS) } -> OrderStatus.CANCELLED
+                    updatedOrders.any { it.status == OrderStatus.IN_PROGRESS } -> OrderStatus.IN_PROGRESS
+                    else -> OrderStatus.PENDING
+                }
+                
+                stopWithInfo.copy(orders = updatedOrders, status = stopStatus)
+            } else {
+                stopWithInfo
+            }
+        }
+        
+        val allOrders = updatedStops.flatMap { it.orders }
+        val updatedStatistics = calculateOrderStatistics(allOrders)
+        
+        _uiState.value = currentState.copy(
+            sortedStops = updatedStops,
+            sortedOrders = allOrders,
+            orderStatistics = updatedStatistics
+        )
+    }
+    
+    fun cancelStopStatus(stopId: String) {
+        val currentState = _uiState.value
+        
+        // Находим остановку и сбрасываем статус только заказов со статусом DELIVERED
+        val updatedStops = currentState.sortedStops.map { stopWithInfo ->
+            if (stopWithInfo.stop.id == stopId) {
+                val updatedOrders = stopWithInfo.orders.map { orderWithInfo ->
+                    // Сбрасываем только доставленные заказы, остальные оставляем как есть
+                    if (orderWithInfo.status == OrderStatus.DELIVERED) {
+                        orderWithInfo.copy(status = OrderStatus.PENDING)
+                    } else {
+                        orderWithInfo
+                    }
+                }
+                
+                // Пересчитываем статус остановки
+                val stopStatus = when {
+                    updatedOrders.all { it.status == OrderStatus.DELIVERED } -> OrderStatus.DELIVERED
+                    updatedOrders.any { it.status in listOf(OrderStatus.CANCELLED, OrderStatus.POSTPONED, OrderStatus.CUSTOMER_ABSENT, OrderStatus.WRONG_ADDRESS) } -> OrderStatus.CANCELLED
+                    updatedOrders.any { it.status == OrderStatus.IN_PROGRESS } -> OrderStatus.IN_PROGRESS
+                    else -> OrderStatus.PENDING
+                }
+                
+                stopWithInfo.copy(orders = updatedOrders, status = stopStatus)
+            } else {
+                stopWithInfo
+            }
+        }
+        
+        val allOrders = updatedStops.flatMap { it.orders }
+        val updatedStatistics = calculateOrderStatistics(allOrders)
+        
+        _uiState.value = currentState.copy(
+            sortedStops = updatedStops,
+            sortedOrders = allOrders,
+            orderStatistics = updatedStatistics
+        )
+    }
+
     fun saveOrderStatus() {
         val currentState = _uiState.value
         val orderId = currentState.selectedOrderId

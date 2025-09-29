@@ -2,8 +2,8 @@
 
 ## Текущее состояние
 - **Текущая ветка**: `fix-json-structure`
-- **Последний коммит**: `d54e6f1` - "Fix JSON structure: Display stops first, then orders with items inside"
-- **APK версия**: v1.9-hierarchical-structure.apk
+- **Последний коммит**: `2613d43` - "Clean up order cards and move status to stop level"
+- **APK версия**: v1.10-clean-ui.apk
 
 ## Как откатиться к предыдущей версии
 
@@ -38,8 +38,8 @@ git checkout -b rollback-to-original
    - Изменен UI для отображения иерархической структуры
    - Добавлены импорты для новых типов данных
 
-3. `apk-releases/Okna-v-Dom-Courier-v1.9-hierarchical-structure.apk`
-   - Новая версия APK с иерархической структурой
+3. `apk-releases/Okna-v-Dom-Courier-v1.10-clean-ui.apk`
+   - Новая версия APK с очищенным UI и статусом на уровне остановки
 
 ## Восстановление после отката
 

@@ -273,6 +273,8 @@ fun RoutesScreen(
                         ) { stopWithInfo ->
                             StopCard(
                                 stopWithInfo = stopWithInfo,
+                                onMarkStopAsDelivered = { viewModel.markStopAsDelivered(it) },
+                                onCancelStopStatus = { viewModel.cancelStopStatus(it) },
                                 onMarkAsDelivered = { viewModel.markOrderAsDelivered(it) },
                                 onCancelStatus = { viewModel.cancelOrderStatus(it) },
                                 onShowDetails = { viewModel.showOrderDetailsDialog(it) },
@@ -474,20 +476,7 @@ private fun OrderCard(
                        horizontalAlignment = Alignment.End,
                        verticalArrangement = Arrangement.spacedBy(8.dp)
                    ) {
-                       // Кнопки для управления заказом
-                       OutlinedButton(
-                           onClick = { onMarkAsDelivered(order.id) },
-                           modifier = Modifier.width(120.dp),
-                           colors = ButtonDefaults.outlinedButtonColors(
-                               contentColor = MaterialTheme.colorScheme.primary
-                           )
-                       ) {
-                           Text(
-                               text = stringResource(R.string.delivered),
-                               style = MaterialTheme.typography.labelMedium,
-                               maxLines = 1
-                           )
-                       }
+                       // Кнопки для управления заказом убраны - управление только через остановку
                 
                 // Кнопка "Подробнее" всегда видна
                 OutlinedButton(
@@ -807,6 +796,8 @@ fun StatisticItem(
 @Composable
 private fun StopCard(
     stopWithInfo: StopWithInfo,
+    onMarkStopAsDelivered: (String) -> Unit,
+    onCancelStopStatus: (String) -> Unit,
     onMarkAsDelivered: (String) -> Unit,
     onCancelStatus: (String) -> Unit,
     onShowDetails: (String) -> Unit,
@@ -914,12 +905,7 @@ private fun StopCard(
                 if (stopWithInfo.status == OrderStatus.DELIVERED) {
                     // Если остановка доставлена, показываем кнопку "Отменить статус"
                     OutlinedButton(
-                        onClick = { 
-                            // Отменяем статус всех заказов на остановке
-                            stopWithInfo.orders.forEach { orderWithInfo ->
-                                onCancelStatus(orderWithInfo.order.id)
-                            }
-                        },
+                        onClick = { onCancelStopStatus(stop.id) },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = MaterialTheme.colorScheme.error
@@ -935,12 +921,7 @@ private fun StopCard(
                                                       OrderStatus.CUSTOMER_ABSENT, OrderStatus.WRONG_ADDRESS)) {
                     // Если остановка отменена, показываем кнопку "Отменить статус"
                     OutlinedButton(
-                        onClick = { 
-                            // Отменяем статус всех заказов на остановке
-                            stopWithInfo.orders.forEach { orderWithInfo ->
-                                onCancelStatus(orderWithInfo.order.id)
-                            }
-                        },
+                        onClick = { onCancelStopStatus(stop.id) },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = MaterialTheme.colorScheme.error
@@ -955,12 +936,7 @@ private fun StopCard(
                 } else {
                     // Если остановка активна, показываем кнопку "Доставлено" для всех заказов
                     OutlinedButton(
-                        onClick = { 
-                            // Отмечаем все заказы на остановке как доставленные
-                            stopWithInfo.orders.forEach { orderWithInfo ->
-                                onMarkAsDelivered(orderWithInfo.order.id)
-                            }
-                        },
+                        onClick = { onMarkStopAsDelivered(stop.id) },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = MaterialTheme.colorScheme.primary
