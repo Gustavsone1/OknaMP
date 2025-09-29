@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Okna v Dom – Courier</string>
+    
+    <!-- Auth Screen -->
+    <string name="auth_title">Вход в систему</string>
+    <string name="auth_phone_email_hint">Логин</string>
+    <string name="auth_password_hint">Пароль</string>
+    <string name="auth_login_button">Войти</string>
+    <string name="auth_loading">Вход в систему...</string>
+    <string name="auth_error">Ошибка входа</string>
+    
+    <!-- Date Selection Screen -->
+    <string name="select_route_date">Выберите дату маршрута</string>
+    <string name="selected_date_info">Выберите дату для просмотра доступных маршрутов</string>
+    <string name="confirm">Подтвердить</string>
+    <string name="confirm_date">Подтвердить дату</string>
+    <string name="cancel">Отмена</string>
+    
+    <!-- Orders Screen -->
+    <string name="orders_for_date">Заказы на %s</string>
+    <string name="refresh">Обновить</string>
+    <string name="error_loading_orders">Ошибка загрузки заказов</string>
+    <string name="retry">Повторить</string>
+    <string name="no_orders_for_date">Нет заказов на выбранную дату</string>
+    <string name="select_another_date">Выберите другую дату</string>
+    
+    <!-- Menu -->
+    <string name="menu">Меню</string>
+    <string name="logout">Выйти из аккаунта</string>
+    <string name="change_date">Сменить дату маршрута</string>
+    <string name="set_crew">Указать экипаж</string>
+    <string name="crew_selection">Выбор экипажа</string>
+    <string name="driver_1">Грузчик 1</string>
+    <string name="driver_2">Грузчик 2</string>
+    <string name="select_driver">Выберите грузчика</string>
+    <string name="save_crew">Сохранить экипаж</string>
+    
+    <!-- Order Card -->
+    <string name="order_id">Заказ %s</string>
+    <string name="delivery_address">Адрес доставки</string>
+    <string name="delivery_time_interval">Временной интервал</string>
+    <string name="order_status">Статус заказа</string>
+    <string name="delivered">Доставлен</string>
+    <string name="details">Подробнее</string>
+    <string name="scan_qr">Сканировать QR</string>
+    <string name="scan_completed">Сканирование завершено</string>
+    <string name="scan_pending">Ожидает сканирования</string>
+    <string name="order_items">Товары в заказе</string>
+    <string name="scan_item">Сканировать товар</string>
+    <string name="item_scanned">Отсканировано</string>
+    <string name="item_pending">Ожидает сканирования</string>
+    <string name="start_scanning">Начать сканирование</string>
+    <string name="close_scanning">Закрыть</string>
+    <string name="cancel_status">Отменить статус</string>
+    
+    <!-- Order Details Dialog -->
+    <string name="order_details">Подробности заказа</string>
+    <string name="set_status">Установить статус</string>
+    <string name="status_postponed">Перенос доставки</string>
+    <string name="status_customer_absent">Заказчик отсутствовал</string>
+    <string name="status_wrong_address">Неверный адрес</string>
+    <string name="close">Закрыть</string>
+    <string name="status_cancelled_with_reason">Отменен (%s)</string>
+    
+    <!-- Order Status -->
+    <string name="status_pending">Ожидает</string>
+    <string name="status_in_progress">В работе</string>
+    <string name="status_delivered">Доставлен</string>
+    <string name="status_cancelled">Отменен</string>
+    
+    <!-- Order Items Dialog -->
+    <string name="order_items_title">Изделия заказа %s</string>
+    <string name="customer_name">Заказчик: %s</string>
+    <string name="delivery_time">Время доставки: %s</string>
+    <string name="order_status_label">Статус: %s</string>
+    <string name="items_list">Список изделий</string>
+    <string name="quantity">Количество: %d</string>
+    <string name="barcode">Штрих-код: %s</string>
+    <string name="total_items">Всего изделий</string>
+    <string name="items_count">шт.</string>
+</resources>
