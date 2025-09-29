@@ -441,73 +441,29 @@ private fun OrderCard(
                         }
                 )
                 
-                // Адрес доставки
+                // Информация о заказчике
                 Text(
-                    text = stringResource(R.string.delivery_address),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = address,
+                    text = "Заказчик: ${order.customerName}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 3, // Увеличиваем количество строк
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(bottom = 12.dp)
+                    modifier = Modifier.padding(bottom = 8.dp)
                 )
                 
-                // Временной интервал
+                // Контактное лицо
                 Text(
-                    text = stringResource(R.string.delivery_time_interval),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = deliveryTime,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(bottom = 12.dp)
+                    text = "Контакт: ${order.contactPerson.name}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 8.dp)
                 )
                 
-                // Статус заказа - изменяем на более простой индикатор
+                // Количество товаров
                 Text(
-                    text = stringResource(R.string.order_status),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary
+                    text = "Товаров: ${order.items.size}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 8.dp)
                 )
-                Spacer(modifier = Modifier.height(8.dp))
-                
-                       // Анимированный текстовый индикатор статуса
-                       val statusText = when (orderWithInfo.status) {
-                           OrderStatus.PENDING -> stringResource(R.string.status_pending)
-                           OrderStatus.IN_PROGRESS -> stringResource(R.string.status_in_progress)
-                           OrderStatus.DELIVERED -> stringResource(R.string.status_delivered)
-                           OrderStatus.CANCELLED -> stringResource(R.string.status_cancelled)
-                           OrderStatus.POSTPONED -> stringResource(R.string.status_cancelled_with_reason, stringResource(R.string.status_postponed))
-                           OrderStatus.CUSTOMER_ABSENT -> stringResource(R.string.status_cancelled_with_reason, stringResource(R.string.status_customer_absent))
-                           OrderStatus.WRONG_ADDRESS -> stringResource(R.string.status_cancelled_with_reason, stringResource(R.string.status_wrong_address))
-                       }
-                       
-                       val statusColor = when (orderWithInfo.status) {
-                           OrderStatus.PENDING -> StatusPending
-                           OrderStatus.IN_PROGRESS -> StatusInProgress
-                           OrderStatus.DELIVERED -> StatusDelivered
-                           OrderStatus.CANCELLED, OrderStatus.POSTPONED, 
-                           OrderStatus.CUSTOMER_ABSENT, OrderStatus.WRONG_ADDRESS -> StatusCancelled
-                       }
-                       
-                       AnimatedVisibility(
-                           visible = true,
-                           enter = fadeIn(animationSpec = tween(300)),
-                           exit = fadeOut(animationSpec = tween(300))
-                       ) {
-                           Text(
-                               text = statusText,
-                               style = MaterialTheme.typography.bodyMedium,
-                               color = statusColor,
-                               modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                           )
-                       }
             }
             
                    // Кнопки абсолютно справа, не влияют на основной контент
@@ -518,52 +474,19 @@ private fun OrderCard(
                        horizontalAlignment = Alignment.End,
                        verticalArrangement = Arrangement.spacedBy(8.dp)
                    ) {
-                       if (orderWithInfo.status == OrderStatus.DELIVERED) {
-                           // Если заказ доставлен, показываем кнопку "Отменить статус"
-                           OutlinedButton(
-                               onClick = { onCancelStatus(order.id) },
-                               modifier = Modifier.width(120.dp),
-                               colors = ButtonDefaults.outlinedButtonColors(
-                                   contentColor = MaterialTheme.colorScheme.error
-                               )
-                           ) {
-                               Text(
-                                   text = stringResource(R.string.cancel_status),
-                                   style = MaterialTheme.typography.labelMedium,
-                                   maxLines = 1
-                               )
-                           }
-                       } else if (orderWithInfo.status in listOf(OrderStatus.CANCELLED, OrderStatus.POSTPONED, 
-                                                         OrderStatus.CUSTOMER_ABSENT, OrderStatus.WRONG_ADDRESS)) {
-                           // Если заказ отменен по какой-то причине, показываем кнопку "Отменить статус"
-                           OutlinedButton(
-                               onClick = { onCancelStatus(order.id) },
-                               modifier = Modifier.width(120.dp),
-                               colors = ButtonDefaults.outlinedButtonColors(
-                                   contentColor = MaterialTheme.colorScheme.error
-                               )
-                           ) {
-                               Text(
-                                   text = stringResource(R.string.cancel_status),
-                                   style = MaterialTheme.typography.labelMedium,
-                                   maxLines = 1
-                               )
-                           }
-                       } else {
-                           // Если заказ активен, показываем кнопку "Доставлен" (контурную)
-                           OutlinedButton(
-                               onClick = { onMarkAsDelivered(order.id) },
-                               modifier = Modifier.width(120.dp),
-                               colors = ButtonDefaults.outlinedButtonColors(
-                                   contentColor = MaterialTheme.colorScheme.primary
-                               )
-                           ) {
-                               Text(
-                                   text = stringResource(R.string.delivered),
-                                   style = MaterialTheme.typography.labelMedium,
-                                   maxLines = 1
-                               )
-                           }
+                       // Кнопки для управления заказом
+                       OutlinedButton(
+                           onClick = { onMarkAsDelivered(order.id) },
+                           modifier = Modifier.width(120.dp),
+                           colors = ButtonDefaults.outlinedButtonColors(
+                               contentColor = MaterialTheme.colorScheme.primary
+                           )
+                       ) {
+                           Text(
+                               text = stringResource(R.string.delivered),
+                               style = MaterialTheme.typography.labelMedium,
+                               maxLines = 1
+                           )
                        }
                 
                 // Кнопка "Подробнее" всегда видна
@@ -942,13 +865,115 @@ private fun StopCard(
                 modifier = Modifier.padding(bottom = 12.dp)
             )
             
-            // Количество заказов на остановке
-            Text(
-                text = "Заказов: ${stop.orders.size}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 8.dp)
-            )
+            // Количество заказов на остановке и статус
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Заказов: ${stop.orders.size}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                
+                // Статус остановки
+                val statusText = when (stopWithInfo.status) {
+                    OrderStatus.PENDING -> stringResource(R.string.status_pending)
+                    OrderStatus.IN_PROGRESS -> stringResource(R.string.status_in_progress)
+                    OrderStatus.DELIVERED -> stringResource(R.string.status_delivered)
+                    OrderStatus.CANCELLED -> stringResource(R.string.status_cancelled)
+                    OrderStatus.POSTPONED -> stringResource(R.string.status_cancelled_with_reason, stringResource(R.string.status_postponed))
+                    OrderStatus.CUSTOMER_ABSENT -> stringResource(R.string.status_cancelled_with_reason, stringResource(R.string.status_customer_absent))
+                    OrderStatus.WRONG_ADDRESS -> stringResource(R.string.status_cancelled_with_reason, stringResource(R.string.status_wrong_address))
+                }
+                
+                val statusColor = when (stopWithInfo.status) {
+                    OrderStatus.PENDING -> StatusPending
+                    OrderStatus.IN_PROGRESS -> StatusInProgress
+                    OrderStatus.DELIVERED -> StatusDelivered
+                    OrderStatus.CANCELLED, OrderStatus.POSTPONED, 
+                    OrderStatus.CUSTOMER_ABSENT, OrderStatus.WRONG_ADDRESS -> StatusCancelled
+                }
+                
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = statusColor,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+            }
+            
+            // Кнопки управления остановкой
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (stopWithInfo.status == OrderStatus.DELIVERED) {
+                    // Если остановка доставлена, показываем кнопку "Отменить статус"
+                    OutlinedButton(
+                        onClick = { 
+                            // Отменяем статус всех заказов на остановке
+                            stopWithInfo.orders.forEach { orderWithInfo ->
+                                onCancelStatus(orderWithInfo.order.id)
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        )
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cancel_status),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1
+                        )
+                    }
+                } else if (stopWithInfo.status in listOf(OrderStatus.CANCELLED, OrderStatus.POSTPONED, 
+                                                      OrderStatus.CUSTOMER_ABSENT, OrderStatus.WRONG_ADDRESS)) {
+                    // Если остановка отменена, показываем кнопку "Отменить статус"
+                    OutlinedButton(
+                        onClick = { 
+                            // Отменяем статус всех заказов на остановке
+                            stopWithInfo.orders.forEach { orderWithInfo ->
+                                onCancelStatus(orderWithInfo.order.id)
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        )
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cancel_status),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1
+                        )
+                    }
+                } else {
+                    // Если остановка активна, показываем кнопку "Доставлено" для всех заказов
+                    OutlinedButton(
+                        onClick = { 
+                            // Отмечаем все заказы на остановке как доставленные
+                            stopWithInfo.orders.forEach { orderWithInfo ->
+                                onMarkAsDelivered(orderWithInfo.order.id)
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.primary
+                        )
+                    ) {
+                        Text(
+                            text = "Все доставлено",
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
             
             // Список заказов
             stopWithInfo.orders.forEach { orderWithInfo ->

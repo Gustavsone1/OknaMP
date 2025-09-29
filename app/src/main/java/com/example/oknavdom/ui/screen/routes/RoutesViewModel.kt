@@ -69,7 +69,16 @@ class RoutesViewModel @Inject constructor(
                     orderWithInfo
                 }
             }
-            stopWithInfo.copy(orders = updatedOrders)
+            
+            // Пересчитываем статус остановки
+            val stopStatus = when {
+                updatedOrders.all { it.status == OrderStatus.DELIVERED } -> OrderStatus.DELIVERED
+                updatedOrders.any { it.status in listOf(OrderStatus.CANCELLED, OrderStatus.POSTPONED, OrderStatus.CUSTOMER_ABSENT, OrderStatus.WRONG_ADDRESS) } -> OrderStatus.CANCELLED
+                updatedOrders.any { it.status == OrderStatus.IN_PROGRESS } -> OrderStatus.IN_PROGRESS
+                else -> OrderStatus.PENDING
+            }
+            
+            stopWithInfo.copy(orders = updatedOrders, status = stopStatus)
         }
         
         val allOrders = updatedStops.flatMap { it.orders }
@@ -122,7 +131,16 @@ class RoutesViewModel @Inject constructor(
                     orderWithInfo
                 }
             }
-            stopWithInfo.copy(orders = updatedOrders)
+            
+            // Пересчитываем статус остановки
+            val stopStatus = when {
+                updatedOrders.all { it.status == OrderStatus.DELIVERED } -> OrderStatus.DELIVERED
+                updatedOrders.any { it.status in listOf(OrderStatus.CANCELLED, OrderStatus.POSTPONED, OrderStatus.CUSTOMER_ABSENT, OrderStatus.WRONG_ADDRESS) } -> OrderStatus.CANCELLED
+                updatedOrders.any { it.status == OrderStatus.IN_PROGRESS } -> OrderStatus.IN_PROGRESS
+                else -> OrderStatus.PENDING
+            }
+            
+            stopWithInfo.copy(orders = updatedOrders, status = stopStatus)
         }
         
         val allOrders = updatedStops.flatMap { it.orders }
@@ -191,7 +209,16 @@ class RoutesViewModel @Inject constructor(
                         orderWithInfo
                     }
                 }
-                stopWithInfo.copy(orders = updatedOrders)
+                
+                // Пересчитываем статус остановки
+                val stopStatus = when {
+                    updatedOrders.all { it.status == OrderStatus.DELIVERED } -> OrderStatus.DELIVERED
+                    updatedOrders.any { it.status in listOf(OrderStatus.CANCELLED, OrderStatus.POSTPONED, OrderStatus.CUSTOMER_ABSENT, OrderStatus.WRONG_ADDRESS) } -> OrderStatus.CANCELLED
+                    updatedOrders.any { it.status == OrderStatus.IN_PROGRESS } -> OrderStatus.IN_PROGRESS
+                    else -> OrderStatus.PENDING
+                }
+                
+                stopWithInfo.copy(orders = updatedOrders, status = stopStatus)
             }
 
             val allOrders = updatedStops.flatMap { it.orders }
@@ -253,11 +280,20 @@ class RoutesViewModel @Inject constructor(
                     )
                 }
                 
+                // Вычисляем статус остановки на основе заказов
+                val stopStatus = when {
+                    ordersWithInfo.all { it.status == OrderStatus.DELIVERED } -> OrderStatus.DELIVERED
+                    ordersWithInfo.any { it.status in listOf(OrderStatus.CANCELLED, OrderStatus.POSTPONED, OrderStatus.CUSTOMER_ABSENT, OrderStatus.WRONG_ADDRESS) } -> OrderStatus.CANCELLED
+                    ordersWithInfo.any { it.status == OrderStatus.IN_PROGRESS } -> OrderStatus.IN_PROGRESS
+                    else -> OrderStatus.PENDING
+                }
+                
                 allStopsWithInfo.add(
                     StopWithInfo(
                         stop = stop,
                         orders = ordersWithInfo,
-                        stopPosition = stopPosition++
+                        stopPosition = stopPosition++,
+                        status = stopStatus
                     )
                 )
             }
@@ -307,7 +343,8 @@ data class OrderStatistics(
 data class StopWithInfo(
     val stop: Stop,
     val orders: List<OrderWithInfo>,
-    val stopPosition: Int = 0 // Позиция остановки в маршруте
+    val stopPosition: Int = 0, // Позиция остановки в маршруте
+    val status: OrderStatus = OrderStatus.PENDING // Статус остановки (на основе заказов)
 )
 
 data class OrderWithInfo(
