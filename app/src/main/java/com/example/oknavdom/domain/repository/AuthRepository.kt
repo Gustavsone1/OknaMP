@@ -21,6 +21,10 @@ interface AuthRepository {
         comment: String,
         performers: String
     ): Result<Unit>
+    suspend fun deleteService(
+        orderName: String,
+        serviceName: String
+    ): Result<Unit>
     
     // Методы для работы с сохраненными учетными данными
     fun getSavedLogin(): String?

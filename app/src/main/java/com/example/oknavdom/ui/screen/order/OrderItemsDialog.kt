@@ -12,6 +12,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.graphics.Color
 import com.example.oknavdom.R
 import com.example.oknavdom.domain.model.Order
 import com.example.oknavdom.domain.model.OrderItem
@@ -21,7 +22,8 @@ fun OrderItemsDialog(
     order: Order?,
     onDismiss: () -> Unit,
     onShowSpecification: (String) -> Unit = {},
-    onShowAddService: (String) -> Unit = {}
+    onShowAddService: (String) -> Unit = {},
+    onDeleteService: (String, String) -> Unit = { _, _ -> } // orderName, serviceName
 ) {
     if (order == null) return
 
@@ -173,33 +175,52 @@ fun OrderItemsDialog(
                             Spacer(modifier = Modifier.height(8.dp))
                             
                             order.serviceother.forEach { service ->
-                                Column(
-                                    modifier = Modifier.fillMaxWidth()
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.Top
                                 ) {
-                                    Text(
-                                        text = "• ${service.servicename}",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = "  Этаж/метров: ${service.floors}, Кол-во: ${service.quantity}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                                    )
-                                    if (service.comment.isNotBlank()) {
+                                    Column(
+                                        modifier = Modifier.weight(1f)
+                                    ) {
                                         Text(
-                                            text = "  Комментарий: ${service.comment}",
+                                            text = "• ${service.servicename}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = "  Этаж/метров: ${service.floors}, Кол-во: ${service.quantity}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                                        )
+                                        if (service.comment.isNotBlank()) {
+                                            Text(
+                                                text = "  Комментарий: ${service.comment}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                                            )
+                                        }
+                                        Text(
+                                            text = "  ${service.performers}",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSecondaryContainer
                                         )
                                     }
-                                    Text(
-                                        text = "  ${service.performers}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                                    )
+                                    
+                                    // Кнопка удаления (красный крестик)
+                                    IconButton(
+                                        onClick = { onDeleteService(order.id, service.servicename) },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Text(
+                                            text = "✕",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = Color.Red,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
                                 if (service != order.serviceother.last()) {
                                     Spacer(modifier = Modifier.height(8.dp))

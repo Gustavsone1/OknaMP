@@ -517,6 +517,10 @@ fun RoutesScreen(
 
     // Диалог для просмотра изделий заказа
     if (uiState.showOrderItemsDialog) {
+        var showDeleteConfirmDialog by remember { mutableStateOf(false) }
+        var serviceToDelete by remember { mutableStateOf<Pair<String, String>?>(null) } // orderId, serviceName
+        var deleteErrorMessage by remember { mutableStateOf<String?>(null) }
+        
         OrderItemsDialog(
             order = uiState.selectedOrderForItems,
             onDismiss = { viewModel.hideOrderItemsDialog() },
@@ -526,8 +530,56 @@ fun RoutesScreen(
             onShowAddService = { orderId ->
                 selectedOrderForService = orderId
                 showAddServiceDialog = true
+            },
+            onDeleteService = { orderId, serviceName ->
+                serviceToDelete = orderId to serviceName
+                showDeleteConfirmDialog = true
             }
         )
+        
+        // Диалог подтверждения удаления услуги
+        if (showDeleteConfirmDialog && serviceToDelete != null) {
+            AlertDialog(
+                onDismissRequest = { showDeleteConfirmDialog = false },
+                title = { Text("Удалить услугу?") },
+                text = { Text("Вы уверены, что хотите удалить услугу \"${serviceToDelete?.second}\"?") },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            val (orderId, serviceName) = serviceToDelete!!
+                            showDeleteConfirmDialog = false
+                            
+                            viewModel.deleteService(orderId, serviceName) { result ->
+                                result.onFailure { exception ->
+                                    deleteErrorMessage = exception.message ?: "Ошибка удаления услуги"
+                                }
+                            }
+                        }
+                    ) {
+                        Text("Удалить")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showDeleteConfirmDialog = false }) {
+                        Text("Отмена")
+                    }
+                }
+            )
+        }
+        
+        // Диалог ошибки удаления
+        deleteErrorMessage?.let { message ->
+            AlertDialog(
+                onDismissRequest = { deleteErrorMessage = null },
+                title = { Text("Ошибка") },
+                text = { Text(message) },
+                confirmButton = {
+                    Button(onClick = { deleteErrorMessage = null }) {
+                        Text("OK")
+                    }
+                }
+            )
+        }
     }
     
     // Диалог для сканирования товаров - ВРЕМЕННО ОТКЛЮЧЕН

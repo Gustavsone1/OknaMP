@@ -204,3 +204,17 @@ data class AddServiceResponse(
     val result: Boolean, // Успешность операции
     val message: String // Сообщение от сервера
 )
+
+// Модель для удаления услуги водителя
+data class DeleteServiceRequest(
+    val name: String = "servicedelete",
+    val ordername: String, // Номер заказа
+    val servicename: String, // Наименование услуги
+    val dt: String // Дата удаления (формат: dd.MM.yyyy)
+)
+
+// Модель ответа при удалении услуги
+data class DeleteServiceResponse(
+    val result: Boolean, // Успешность операции
+    val message: String // Сообщение от сервера
+)

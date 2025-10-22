@@ -695,6 +695,79 @@ class RoutesViewModel @Inject constructor(
     }
     
     /**
+     * Удаляет услугу водителя
+     */
+    fun deleteService(
+        orderName: String,
+        serviceName: String,
+        callback: (Result<Unit>) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                android.util.Log.d("RoutesViewModel", "Удаление услуги: заказ=$orderName, услуга=$serviceName")
+                
+                val result = authRepository.deleteService(
+                    orderName = orderName,
+                    serviceName = serviceName
+                )
+                
+                // Если услуга успешно удалена, обновляем локальное состояние
+                result.onSuccess {
+                    android.util.Log.d("RoutesViewModel", "Услуга успешно удалена, обновляем UI")
+                    deleteServiceFromLocalState(orderName, serviceName)
+                }
+                
+                callback(result)
+            } catch (exception: Exception) {
+                android.util.Log.e("RoutesViewModel", "Ошибка удаления услуги", exception)
+                callback(Result.failure(exception))
+            }
+        }
+    }
+    
+    /**
+     * Удаляет услугу из локального состояния заказа для немедленного отображения
+     */
+    private fun deleteServiceFromLocalState(
+        orderName: String,
+        serviceName: String
+    ) {
+        val currentState = _uiState.value
+        
+        // Обновляем остановки
+        val updatedStops = currentState.sortedStops.map { stopWithInfo ->
+            val updatedOrders = stopWithInfo.orders.map { orderWithInfo ->
+                if (orderWithInfo.order.id == orderName) {
+                    val currentServiceOther = orderWithInfo.order.serviceother ?: emptyList()
+                    // Удаляем первую услугу с таким названием
+                    val indexToRemove = currentServiceOther.indexOfFirst { it.servicename == serviceName }
+                    val updatedServiceOther = if (indexToRemove >= 0) {
+                        currentServiceOther.filterIndexed { index, _ -> index != indexToRemove }
+                    } else {
+                        currentServiceOther
+                    }
+                    val updatedOrder = orderWithInfo.order.copy(serviceother = updatedServiceOther)
+                    orderWithInfo.copy(order = updatedOrder)
+                } else {
+                    orderWithInfo
+                }
+            }
+            stopWithInfo.copy(orders = updatedOrders)
+        }
+        
+        // Обновляем sortedOrders для обратной совместимости
+        val updatedSortedOrders = updatedStops.flatMap { it.orders }
+        
+        // Обновляем состояние
+        _uiState.value = currentState.copy(
+            sortedStops = updatedStops,
+            sortedOrders = updatedSortedOrders
+        )
+        
+        android.util.Log.d("RoutesViewModel", "Услуга удалена из локального состояния заказа $orderName")
+    }
+    
+    /**
      * Добавляет услугу в локальное состояние заказа для немедленного отображения
      */
     private fun addServiceToLocalState(

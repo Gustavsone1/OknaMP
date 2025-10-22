@@ -15,6 +15,7 @@ import com.example.oknavdom.domain.model.UpdateOrderStatusRequest
 import com.example.oknavdom.domain.model.PendingRequestType
 import com.example.oknavdom.domain.model.GetServiceListRequest
 import com.example.oknavdom.domain.model.AddServiceRequest
+import com.example.oknavdom.domain.model.DeleteServiceRequest
 import com.example.oknavdom.domain.repository.AuthRepository
 import com.example.oknavdom.domain.repository.PendingRequestRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -765,6 +766,73 @@ class AuthRepositoryImpl @Inject constructor(
                 }
             } catch (exception: Exception) {
                 android.util.Log.e("AuthRepository", "Ошибка добавления услуги", exception)
+                Result.failure(exception)
+            }
+        }
+    }
+
+    override suspend fun deleteService(
+        orderName: String,
+        serviceName: String
+    ): Result<Unit> {
+        return withContext(Dispatchers.IO) {
+            try {
+                // Проверяем авторизацию
+                val isLoggedIn = prefs.getBoolean("is_logged_in", false)
+                if (!isLoggedIn) {
+                    return@withContext Result.failure(Exception("Водитель не авторизован"))
+                }
+
+                // Получаем текущую дату в формате dd.MM.yyyy
+                val currentDate = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault())
+                    .format(java.util.Date())
+                
+                // Создаем запрос для удаления услуги
+                val request = DeleteServiceRequest(
+                    name = "servicedelete",
+                    ordername = orderName,
+                    servicename = serviceName,
+                    dt = currentDate
+                )
+
+                android.util.Log.d("AuthRepository", "=== DELETING SERVICE ===")
+                android.util.Log.d("AuthRepository", "Order name: $orderName")
+                android.util.Log.d("AuthRepository", "Service name: $serviceName")
+                android.util.Log.d("AuthRepository", "Date: ${request.dt}")
+                android.util.Log.d("AuthRepository", "Request body: $request")
+                android.util.Log.d("AuthRepository", "Request JSON: {\"name\":\"${request.name}\",\"ordername\":\"${request.ordername}\",\"servicename\":\"${request.servicename}\",\"dt\":\"${request.dt}\"}")
+
+                val response = authApiService.deleteService(request)
+
+                android.util.Log.d("AuthRepository", "Delete service response code: ${response.code()}")
+                
+                if (response.isSuccessful) {
+                    val responseBody = response.body()
+                    
+                    if (responseBody != null) {
+                        android.util.Log.d("AuthRepository", "Response result: ${responseBody.result}")
+                        android.util.Log.d("AuthRepository", "Response message: ${responseBody.message}")
+                        
+                        if (responseBody.result) {
+                            // Успешно удалено
+                            android.util.Log.d("AuthRepository", "Service deleted successfully: ${responseBody.message}")
+                            Result.success(Unit)
+                        } else {
+                            // Сервер вернул result = false
+                            android.util.Log.e("AuthRepository", "Service not deleted: ${responseBody.message}")
+                            Result.failure(Exception(responseBody.message))
+                        }
+                    } else {
+                        android.util.Log.e("AuthRepository", "Response body is null")
+                        Result.failure(Exception("Пустой ответ от сервера"))
+                    }
+                } else {
+                    val errorBody = response.errorBody()?.string() ?: "Unknown error"
+                    android.util.Log.e("AuthRepository", "HTTP Error ${response.code()}: $errorBody")
+                    Result.failure(Exception("Ошибка удаления услуги: ${response.code()}"))
+                }
+            } catch (exception: Exception) {
+                android.util.Log.e("AuthRepository", "Ошибка удаления услуги", exception)
                 Result.failure(exception)
             }
         }
