@@ -472,6 +472,55 @@ order.copy(serviceother = uniqueServices)
 - ✅ Все ошибки детально логируются для диагностики
 - ✅ Приложение не крашится при нестандартных данных от 1С
 
+### Версия 1.46 - Исправление парсинга ContactPerson (22.10.2025)
+
+**Проблема:**
+При загрузке маршрутов за 18.10.2025 возникала ошибка:
+```
+Expected BEGIN_OBJECT but was STRING at line 388 column 19 path $.todayRoutes[0].stops[7].orders[0].contactPerson
+```
+
+1С присылает поле `contactPerson` в двух форматах:
+- Как объект: `{"name": "Иван", "phone": "89001234567"}`
+- Как пустую строку: `""` или `null`
+
+Gson ожидал только объект, что приводило к краху парсинга всего ответа.
+
+**Решение:**
+Создан кастомный `ContactPersonTypeAdapter`, который корректно обрабатывает оба формата:
+
+```kotlin
+class ContactPersonTypeAdapter : TypeAdapter<ContactPerson>() {
+    override fun read(input: JsonReader): ContactPerson? {
+        return when (input.peek()) {
+            JsonToken.NULL -> ContactPerson(name = "", phone = "")
+            JsonToken.STRING -> ContactPerson(name = "", phone = "")
+            JsonToken.BEGIN_OBJECT -> {
+                // Нормальное чтение объекта
+                ...
+            }
+        }
+    }
+}
+```
+
+Адаптер зарегистрирован в Gson через DI в `AppModule.kt`:
+```kotlin
+@Provides
+@Singleton
+fun provideGson(): Gson {
+    return GsonBuilder()
+        .registerTypeAdapter(ContactPerson::class.java, ContactPersonTypeAdapter())
+        .create()
+}
+```
+
+**Результат:**
+- ✅ Приложение корректно парсит данные от 1С независимо от формата `contactPerson`
+- ✅ Пустые строки автоматически конвертируются в пустой объект `ContactPerson(name = "", phone = "")`
+- ✅ Маршруты за 16.10, 17.10, 18.10 октября загружаются успешно
+- ✅ Все неожиданные форматы логируются для диагностики
+
 ---
 
 ## 🔧 Отладка
