@@ -178,7 +178,9 @@ enum class PendingRequestType {
     END_DELIVERY,
     UPDATE_ORDER_STATUS,
     END_DELIVERY_BACK,
-    SET_FILE
+    SET_FILE,
+    ADD_SERVICE,
+    DELETE_SERVICE
 }
 
 // Модели для работы с услугами

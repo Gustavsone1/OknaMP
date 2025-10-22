@@ -7,6 +7,8 @@ import com.example.oknavdom.domain.model.EndDeliveryRequest
 import com.example.oknavdom.domain.model.EndDeliveryBackRequest
 import com.example.oknavdom.domain.model.SetFileRequest
 import com.example.oknavdom.domain.model.UpdateOrderStatusRequest
+import com.example.oknavdom.domain.model.AddServiceRequest
+import com.example.oknavdom.domain.model.DeleteServiceRequest
 import com.example.oknavdom.domain.repository.PendingRequestRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -125,6 +127,88 @@ class PendingRequestSyncService @Inject constructor(
                                     }
                                 } else {
                                     android.util.Log.e("PendingRequestSyncService", "Неверный формат данных для отправки файла: ${request.orderNames}")
+                                    pendingRequestRepository.deletePendingRequest(request.id) // Удаляем некорректный запрос
+                                }
+                            }
+                            
+                            com.example.oknavdom.domain.model.PendingRequestType.ADD_SERVICE -> {
+                                // Парсим orderNames в формате "orderName:serviceName:floors:quantity:comment:performers:driverLogin:routeDate"
+                                val parts = request.orderNames.split(":", limit = 8)
+                                if (parts.size == 8) {
+                                    val orderName = parts[0]
+                                    val serviceName = parts[1]
+                                    val floors = parts[2].toIntOrNull() ?: 0
+                                    val quantity = parts[3].toIntOrNull() ?: 0
+                                    val comment = parts[4]
+                                    val performers = parts[5]
+                                    val driverLogin = parts[6]
+                                    val routeDate = parts[7]
+                                    
+                                    val addServiceRequest = AddServiceRequest(
+                                        name = "addservice",
+                                        ordername = orderName,
+                                        servicename = serviceName,
+                                        floors = floors,
+                                        quantity = quantity,
+                                        comment = comment,
+                                        performers = performers,
+                                        createdby = driverLogin,
+                                        dt = routeDate
+                                    )
+                                    
+                                    val response = authApiService.addService(addServiceRequest)
+                                    
+                                    if (response.isSuccessful) {
+                                        val responseBody = response.body()
+                                        if (responseBody != null && responseBody.result) {
+                                            android.util.Log.d("PendingRequestSyncService", "Запрос добавления услуги успешно отправлен: ${request.id}")
+                                            pendingRequestRepository.deletePendingRequest(request.id)
+                                        } else {
+                                            android.util.Log.e("PendingRequestSyncService", "Сервер вернул ошибку при добавлении услуги ${request.id}: ${responseBody?.message}")
+                                            pendingRequestRepository.updateRetryCount(request.id, request.retryCount + 1)
+                                        }
+                                    } else {
+                                        android.util.Log.e("PendingRequestSyncService", "Ошибка отправки запроса добавления услуги ${request.id}: ${response.code()}")
+                                        pendingRequestRepository.updateRetryCount(request.id, request.retryCount + 1)
+                                    }
+                                } else {
+                                    android.util.Log.e("PendingRequestSyncService", "Неверный формат данных для добавления услуги: ${request.orderNames}")
+                                    pendingRequestRepository.deletePendingRequest(request.id) // Удаляем некорректный запрос
+                                }
+                            }
+                            
+                            com.example.oknavdom.domain.model.PendingRequestType.DELETE_SERVICE -> {
+                                // Парсим orderNames в формате "orderName:serviceName:routeDate"
+                                val parts = request.orderNames.split(":", limit = 3)
+                                if (parts.size == 3) {
+                                    val orderName = parts[0]
+                                    val serviceName = parts[1]
+                                    val routeDate = parts[2]
+                                    
+                                    val deleteServiceRequest = DeleteServiceRequest(
+                                        name = "servicedelete",
+                                        ordername = orderName,
+                                        servicename = serviceName,
+                                        dt = routeDate
+                                    )
+                                    
+                                    val response = authApiService.deleteService(deleteServiceRequest)
+                                    
+                                    if (response.isSuccessful) {
+                                        val responseBody = response.body()
+                                        if (responseBody != null && responseBody.result) {
+                                            android.util.Log.d("PendingRequestSyncService", "Запрос удаления услуги успешно отправлен: ${request.id}")
+                                            pendingRequestRepository.deletePendingRequest(request.id)
+                                        } else {
+                                            android.util.Log.e("PendingRequestSyncService", "Сервер вернул ошибку при удалении услуги ${request.id}: ${responseBody?.message}")
+                                            pendingRequestRepository.updateRetryCount(request.id, request.retryCount + 1)
+                                        }
+                                    } else {
+                                        android.util.Log.e("PendingRequestSyncService", "Ошибка отправки запроса удаления услуги ${request.id}: ${response.code()}")
+                                        pendingRequestRepository.updateRetryCount(request.id, request.retryCount + 1)
+                                    }
+                                } else {
+                                    android.util.Log.e("PendingRequestSyncService", "Неверный формат данных для удаления услуги: ${request.orderNames}")
                                     pendingRequestRepository.deletePendingRequest(request.id) // Удаляем некорректный запрос
                                 }
                             }

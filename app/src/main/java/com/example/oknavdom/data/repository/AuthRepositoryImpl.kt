@@ -707,6 +707,21 @@ class AuthRepositoryImpl @Inject constructor(
                 // Получаем логин авторизованного водителя
                 val driverLogin = prefs.getString("driver_login", null) ?: "Неизвестный водитель"
                 
+                // Проверяем наличие интернета
+                if (!networkUtils.isNetworkAvailable()) {
+                    android.util.Log.d("AuthRepository", "Нет интернета, сохраняем запрос добавления услуги в офлайн режиме: $orderName -> $serviceName")
+                    
+                    // Сохраняем запрос для последующей отправки
+                    // Формат: "orderName:serviceName:floors:quantity:comment:performers:driverLogin:routeDate"
+                    val requestId = pendingRequestRepository.addPendingRequest(
+                        type = PendingRequestType.ADD_SERVICE,
+                        orderNames = "$orderName:$serviceName:$floors:$quantity:$comment:$performers:$driverLogin:$routeDate"
+                    )
+                    
+                    android.util.Log.d("AuthRepository", "Запрос добавления услуги сохранен с ID: $requestId")
+                    return@withContext Result.success(Unit)
+                }
+                
                 // Создаем запрос для добавления услуги
                 val request = AddServiceRequest(
                     name = "addservice",
@@ -769,10 +784,26 @@ class AuthRepositoryImpl @Inject constructor(
                 } else {
                     val errorBody = response.errorBody()?.string() ?: "Unknown error"
                     android.util.Log.e("AuthRepository", "HTTP Error ${response.code()}: $errorBody")
+                    
+                    // При ошибке сохраняем запрос для повторной попытки
+                    android.util.Log.d("AuthRepository", "Ошибка отправки, сохраняем запрос для повторной попытки")
+                    pendingRequestRepository.addPendingRequest(
+                        type = PendingRequestType.ADD_SERVICE,
+                        orderNames = "$orderName:$serviceName:$floors:$quantity:$comment:$performers:$driverLogin:$routeDate"
+                    )
+                    
                     return@withContext Result.failure(Exception("Ошибка добавления услуги: ${response.code()}"))
                 }
             } catch (exception: Exception) {
                 android.util.Log.e("AuthRepository", "Ошибка добавления услуги", exception)
+                
+                // При исключении сохраняем запрос для повторной попытки
+                android.util.Log.d("AuthRepository", "Исключение при отправке, сохраняем запрос для повторной попытки")
+                pendingRequestRepository.addPendingRequest(
+                    type = PendingRequestType.ADD_SERVICE,
+                    orderNames = "$orderName:$serviceName:$floors:$quantity:$comment:$performers:$driverLogin:$routeDate"
+                )
+                
                 return@withContext Result.failure(exception)
             }
         }
@@ -789,6 +820,21 @@ class AuthRepositoryImpl @Inject constructor(
                 val isLoggedIn = prefs.getBoolean("is_logged_in", false)
                 if (!isLoggedIn) {
                     return@withContext Result.failure(Exception("Водитель не авторизован"))
+                }
+                
+                // Проверяем наличие интернета
+                if (!networkUtils.isNetworkAvailable()) {
+                    android.util.Log.d("AuthRepository", "Нет интернета, сохраняем запрос удаления услуги в офлайн режиме: $orderName -> $serviceName")
+                    
+                    // Сохраняем запрос для последующей отправки
+                    // Формат: "orderName:serviceName:routeDate"
+                    val requestId = pendingRequestRepository.addPendingRequest(
+                        type = PendingRequestType.DELETE_SERVICE,
+                        orderNames = "$orderName:$serviceName:$routeDate"
+                    )
+                    
+                    android.util.Log.d("AuthRepository", "Запрос удаления услуги сохранен с ID: $requestId")
+                    return@withContext Result.success(Unit)
                 }
                 
                 // Создаем запрос для удаления услуги
@@ -843,10 +889,26 @@ class AuthRepositoryImpl @Inject constructor(
                 } else {
                     val errorBody = response.errorBody()?.string() ?: "Unknown error"
                     android.util.Log.e("AuthRepository", "HTTP Error ${response.code()}: $errorBody")
+                    
+                    // При ошибке сохраняем запрос для повторной попытки
+                    android.util.Log.d("AuthRepository", "Ошибка отправки, сохраняем запрос для повторной попытки")
+                    pendingRequestRepository.addPendingRequest(
+                        type = PendingRequestType.DELETE_SERVICE,
+                        orderNames = "$orderName:$serviceName:$routeDate"
+                    )
+                    
                     return@withContext Result.failure(Exception("Ошибка удаления услуги: ${response.code()}"))
                 }
             } catch (exception: Exception) {
                 android.util.Log.e("AuthRepository", "Ошибка удаления услуги", exception)
+                
+                // При исключении сохраняем запрос для повторной попытки
+                android.util.Log.d("AuthRepository", "Исключение при отправке, сохраняем запрос для повторной попытки")
+                pendingRequestRepository.addPendingRequest(
+                    type = PendingRequestType.DELETE_SERVICE,
+                    orderNames = "$orderName:$serviceName:$routeDate"
+                )
+                
                 return@withContext Result.failure(exception)
             }
         }
