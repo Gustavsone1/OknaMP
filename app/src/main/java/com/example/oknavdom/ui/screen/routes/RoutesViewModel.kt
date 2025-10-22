@@ -657,6 +657,23 @@ class RoutesViewModel @Inject constructor(
     }
     
     /**
+     * Находит дату маршрута по номеру заказа
+     */
+    private fun getRouteDateForOrder(orderName: String): String? {
+        val currentState = _uiState.value
+        for (route in currentState.routes) {
+            for (stop in route.stops) {
+                for (order in stop.orders) {
+                    if (order.id == orderName) {
+                        return route.date
+                    }
+                }
+            }
+        }
+        return null
+    }
+    
+    /**
      * Добавляет услугу к заказу
      */
     fun addService(
@@ -671,13 +688,25 @@ class RoutesViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 android.util.Log.d("RoutesViewModel", "Добавление услуги к заказу: $orderName")
+                
+                // Находим дату маршрута для этого заказа
+                val routeDate = getRouteDateForOrder(orderName)
+                if (routeDate == null) {
+                    android.util.Log.e("RoutesViewModel", "Не удалось найти дату маршрута для заказа $orderName")
+                    callback(Result.failure(Exception("Не удалось определить дату маршрута")))
+                    return@launch
+                }
+                
+                android.util.Log.d("RoutesViewModel", "Дата маршрута для заказа $orderName: $routeDate")
+                
                 val result = authRepository.addService(
                     orderName = orderName,
                     serviceName = serviceName,
                     floors = floors,
                     quantity = quantity,
                     comment = comment,
-                    performers = performers
+                    performers = performers,
+                    routeDate = routeDate
                 )
                 
                 // Если услуга успешно добавлена, обновляем локальное состояние
@@ -706,9 +735,20 @@ class RoutesViewModel @Inject constructor(
             try {
                 android.util.Log.d("RoutesViewModel", "Удаление услуги: заказ=$orderName, услуга=$serviceName")
                 
+                // Находим дату маршрута для этого заказа
+                val routeDate = getRouteDateForOrder(orderName)
+                if (routeDate == null) {
+                    android.util.Log.e("RoutesViewModel", "Не удалось найти дату маршрута для заказа $orderName")
+                    callback(Result.failure(Exception("Не удалось определить дату маршрута")))
+                    return@launch
+                }
+                
+                android.util.Log.d("RoutesViewModel", "Дата маршрута для заказа $orderName: $routeDate")
+                
                 val result = authRepository.deleteService(
                     orderName = orderName,
-                    serviceName = serviceName
+                    serviceName = serviceName,
+                    routeDate = routeDate
                 )
                 
                 // Если услуга успешно удалена, обновляем локальное состояние

@@ -19,11 +19,13 @@ interface AuthRepository {
         floors: Int,
         quantity: Int,
         comment: String,
-        performers: String
+        performers: String,
+        routeDate: String
     ): Result<Unit>
     suspend fun deleteService(
         orderName: String,
-        serviceName: String
+        serviceName: String,
+        routeDate: String
     ): Result<Unit>
     
     // Методы для работы с сохраненными учетными данными

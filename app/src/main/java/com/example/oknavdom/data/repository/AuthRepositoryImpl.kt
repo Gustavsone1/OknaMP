@@ -693,7 +693,8 @@ class AuthRepositoryImpl @Inject constructor(
         floors: Int,
         quantity: Int,
         comment: String,
-        performers: String
+        performers: String,
+        routeDate: String
     ): Result<Unit> {
         return withContext(Dispatchers.IO) {
             try {
@@ -702,10 +703,6 @@ class AuthRepositoryImpl @Inject constructor(
                 if (!isLoggedIn) {
                     return@withContext Result.failure(Exception("Водитель не авторизован"))
                 }
-
-                // Получаем текущую дату в формате dd.MM.yyyy
-                val currentDate = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault())
-                    .format(java.util.Date())
                 
                 // Получаем логин авторизованного водителя
                 val driverLogin = prefs.getString("driver_login", null) ?: "Неизвестный водитель"
@@ -720,7 +717,7 @@ class AuthRepositoryImpl @Inject constructor(
                     comment = comment,
                     performers = performers,
                     createdby = driverLogin,
-                    dt = currentDate
+                    dt = routeDate // Используем дату маршрута вместо текущей даты
                 )
 
                 android.util.Log.d("AuthRepository", "=== ADDING SERVICE ===")
@@ -732,7 +729,8 @@ class AuthRepositoryImpl @Inject constructor(
                 android.util.Log.d("AuthRepository", "Comment: $comment")
                 android.util.Log.d("AuthRepository", "Performers: $performers")
                 android.util.Log.d("AuthRepository", "Created by: ${request.createdby}")
-                android.util.Log.d("AuthRepository", "Date: ${request.dt}")
+                android.util.Log.d("AuthRepository", "Route date (dt): ${request.dt}")
+                android.util.Log.d("AuthRepository", "⚠️ ВАЖНО: Используется дата МАРШРУТА, а не текущая дата!")
                 android.util.Log.d("AuthRepository", "Request body: $request")
                 android.util.Log.d("AuthRepository", "Request JSON: {\"name\":\"${request.name}\",\"ordername\":\"${request.ordername}\",\"servicename\":\"${request.servicename}\",\"floors\":${request.floors},\"quantity\":${request.quantity},\"comment\":\"${request.comment}\",\"performers\":\"${request.performers}\",\"createdby\":\"${request.createdby}\",\"dt\":\"${request.dt}\"}")
 
@@ -782,7 +780,8 @@ class AuthRepositoryImpl @Inject constructor(
 
     override suspend fun deleteService(
         orderName: String,
-        serviceName: String
+        serviceName: String,
+        routeDate: String
     ): Result<Unit> {
         return withContext(Dispatchers.IO) {
             try {
@@ -791,24 +790,21 @@ class AuthRepositoryImpl @Inject constructor(
                 if (!isLoggedIn) {
                     return@withContext Result.failure(Exception("Водитель не авторизован"))
                 }
-
-                // Получаем текущую дату в формате dd.MM.yyyy
-                val currentDate = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault())
-                    .format(java.util.Date())
                 
                 // Создаем запрос для удаления услуги
                 val request = DeleteServiceRequest(
                     name = "servicedelete",
                     ordername = orderName,
                     servicename = serviceName,
-                    dt = currentDate
+                    dt = routeDate // Используем дату маршрута вместо текущей даты
                 )
 
                 android.util.Log.d("AuthRepository", "=== DELETING SERVICE ===")
                 android.util.Log.d("AuthRepository", "API URL: https://vdomokna.com/logistic/c0d021dc-977e-11f0-bc07-00155d163503.php?component=K72f4ac67-d1cb-413b-8e0f-7827e3211877")
                 android.util.Log.d("AuthRepository", "Order name: $orderName")
                 android.util.Log.d("AuthRepository", "Service name: $serviceName")
-                android.util.Log.d("AuthRepository", "Date: ${request.dt}")
+                android.util.Log.d("AuthRepository", "Route date (dt): ${request.dt}")
+                android.util.Log.d("AuthRepository", "⚠️ ВАЖНО: Используется дата МАРШРУТА, а не текущая дата!")
                 android.util.Log.d("AuthRepository", "Request body: $request")
                 android.util.Log.d("AuthRepository", "Request JSON: {\"name\":\"${request.name}\",\"ordername\":\"${request.ordername}\",\"servicename\":\"${request.servicename}\",\"dt\":\"${request.dt}\"}")
 
