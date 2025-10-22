@@ -787,9 +787,10 @@ class AuthRepositoryImpl @Inject constructor(
                     
                     // При ошибке сохраняем запрос для повторной попытки
                     android.util.Log.d("AuthRepository", "Ошибка отправки, сохраняем запрос для повторной попытки")
+                    val driverLoginForRetry = prefs.getString("driver_login", null) ?: "Неизвестный водитель"
                     pendingRequestRepository.addPendingRequest(
                         type = PendingRequestType.ADD_SERVICE,
-                        orderNames = "$orderName:$serviceName:$floors:$quantity:$comment:$performers:$driverLogin:$routeDate"
+                        orderNames = "$orderName:$serviceName:$floors:$quantity:$comment:$performers:$driverLoginForRetry:$routeDate"
                     )
                     
                     return@withContext Result.failure(Exception("Ошибка добавления услуги: ${response.code()}"))
@@ -799,9 +800,10 @@ class AuthRepositoryImpl @Inject constructor(
                 
                 // При исключении сохраняем запрос для повторной попытки
                 android.util.Log.d("AuthRepository", "Исключение при отправке, сохраняем запрос для повторной попытки")
+                val driverLoginForRetry = prefs.getString("driver_login", null) ?: "Неизвестный водитель"
                 pendingRequestRepository.addPendingRequest(
                     type = PendingRequestType.ADD_SERVICE,
-                    orderNames = "$orderName:$serviceName:$floors:$quantity:$comment:$performers:$driverLogin:$routeDate"
+                    orderNames = "$orderName:$serviceName:$floors:$quantity:$comment:$performers:$driverLoginForRetry:$routeDate"
                 )
                 
                 return@withContext Result.failure(exception)
