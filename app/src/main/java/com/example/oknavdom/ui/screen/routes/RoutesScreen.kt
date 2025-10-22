@@ -29,16 +29,31 @@ import androidx.compose.material3.DrawerValue
 import kotlinx.coroutines.launch
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import com.example.oknavdom.ui.qr.QRScanActivity
-import com.example.oknavdom.ui.screen.scan.OrderScanDialog
-import com.example.oknavdom.domain.model.ScanItem
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.core.content.ContextCompat
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import android.widget.Toast
+import androidx.core.content.FileProvider
+// ВРЕМЕННО ОТКЛЮЧЕНО: Сканирование ШК/QR кодов
+// import com.example.oknavdom.ui.qr.QRScanActivity
+// ВРЕМЕННО ОТКЛЮЧЕНО: Сканирование ШК/QR кодов
+// import com.example.oknavdom.ui.screen.scan.OrderScanDialog
+// import com.example.oknavdom.domain.model.ScanItem
 import com.example.oknavdom.domain.model.OrderItem
 import com.example.oknavdom.ui.screen.crew.CrewSelectionDialog
 import com.example.oknavdom.domain.model.CrewMember
 import com.example.oknavdom.ui.screen.order.OrderItemsDialog
 import com.example.oknavdom.ui.screen.order.SpecificationDialog
+import com.example.oknavdom.ui.screen.order.AddServiceDialog
+import com.example.oknavdom.ui.component.NavigationUtils
 import com.example.oknavdom.ui.screen.routes.OrderStatistics
 import com.example.oknavdom.ui.screen.routes.StopWithInfo
 import androidx.compose.ui.Alignment
@@ -46,8 +61,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.graphics.graphicsLayer
@@ -78,10 +97,12 @@ fun RoutesScreen(
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
     
-    // Состояние для диалога сканирования
+    // Состояние для диалога сканирования - ВРЕМЕННО ОТКЛЮЧЕНО
+    /*
     var showScanDialog by remember { mutableStateOf(false) }
     var selectedOrderId by remember { mutableStateOf("") }
     var scanItems by remember { mutableStateOf<List<ScanItem>>(emptyList()) }
+    */
     
     // Состояние для диалога экипажа
     var showCrewDialog by remember { mutableStateOf(false) }
@@ -91,8 +112,18 @@ fun RoutesScreen(
     // Состояние для диалога спецификации
     var showSpecificationDialog by remember { mutableStateOf(false) }
     
-    // Состояние для отслеживания отсканированных заказов
-    var scannedOrders by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // Состояние для диалога добавления услуги
+    var showAddServiceDialog by remember { mutableStateOf(false) }
+    var selectedOrderForService by remember { mutableStateOf("") }
+    
+    // Состояние для фотографирования акта
+    var showPhotoDialog by remember { mutableStateOf(false) }
+    var selectedOrderForPhoto by remember { mutableStateOf("") }
+    var capturedImageUri by remember { mutableStateOf<Uri?>(null) }
+    var temporaryPhotoUri by remember { mutableStateOf<Uri?>(null) }
+    
+    // Состояние для отслеживания отсканированных заказов - ВРЕМЕННО ОТКЛЮЧЕНО
+    // var scannedOrders by remember { mutableStateOf<Set<String>>(emptySet()) }
     
     // Mock данные для грузчиков
     val availableDrivers = remember {
@@ -105,7 +136,110 @@ fun RoutesScreen(
         )
     }
     
-    // Launcher для QR сканирования
+    // Launcher для камеры для фотографирования акта
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        android.util.Log.d("RoutesScreen", "Camera result: resultCode=${result.resultCode}")
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            // Фото сохранено в temporaryPhotoUri (полноразмерное)
+            if (temporaryPhotoUri != null) {
+                android.util.Log.d("RoutesScreen", "Полноразмерное фото получено: $temporaryPhotoUri")
+                
+                // Проверяем что файл доступен и не пустой
+                try {
+                    val inputStream = context.contentResolver.openInputStream(temporaryPhotoUri!!)
+                    if (inputStream != null) {
+                        val fileSize = inputStream.available()
+                        inputStream.close()
+                        android.util.Log.d("RoutesScreen", "Размер файла: $fileSize байт")
+                        
+                        if (fileSize > 0) {
+                            capturedImageUri = temporaryPhotoUri
+                            showPhotoDialog = true
+                        } else {
+                            android.util.Log.e("RoutesScreen", "Файл пустой")
+                            Toast.makeText(context, "Ошибка: файл фото пустой", Toast.LENGTH_SHORT).show()
+                        }
+                    } else {
+                        android.util.Log.e("RoutesScreen", "Не удалось открыть файл")
+                        Toast.makeText(context, "Ошибка: не удалось открыть фото", Toast.LENGTH_SHORT).show()
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.e("RoutesScreen", "Ошибка проверки файла", e)
+                    Toast.makeText(context, "Ошибка проверки фото: ${e.message}", Toast.LENGTH_SHORT).show()
+                }
+            } else {
+                android.util.Log.e("RoutesScreen", "temporaryPhotoUri is null")
+                Toast.makeText(context, "Ошибка: URI фото не создан", Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            android.util.Log.e("RoutesScreen", "Фото не было сделано или отменено пользователем")
+            temporaryPhotoUri = null
+        }
+    }
+    
+    // Функция для запуска камеры с созданием файла
+    val launchCamera: () -> Unit = {
+        try {
+            android.util.Log.d("RoutesScreen", "Запуск камеры для заказа: $selectedOrderForPhoto")
+            
+            // Создаем директорию для фото актов
+            val photoDir = java.io.File(context.cacheDir, "act_photos")
+            if (!photoDir.exists()) {
+                photoDir.mkdirs()
+                android.util.Log.d("RoutesScreen", "Создана директория: ${photoDir.absolutePath}")
+            }
+            
+            // Создаем файл для фото
+            val photoFile = java.io.File(
+                photoDir,
+                "act_photo_${selectedOrderForPhoto}_${System.currentTimeMillis()}.jpg"
+            )
+            
+            android.util.Log.d("RoutesScreen", "Файл для фото: ${photoFile.absolutePath}")
+            
+            // Получаем URI через FileProvider
+            val photoUri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                photoFile
+            )
+            
+            temporaryPhotoUri = photoUri
+            android.util.Log.d("RoutesScreen", "URI для фото: $photoUri")
+            
+            // Создаем Intent для камеры с указанием где сохранить полноразмерное фото
+            val cameraIntent = Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).apply {
+                putExtra(android.provider.MediaStore.EXTRA_OUTPUT, photoUri)
+                addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            }
+            
+            // Запускаем камеру
+            cameraLauncher.launch(cameraIntent)
+            android.util.Log.d("RoutesScreen", "Камера запущена успешно")
+        } catch (e: Exception) {
+            android.util.Log.e("RoutesScreen", "Ошибка запуска камеры", e)
+            Toast.makeText(context, "Ошибка запуска камеры: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+    
+    // Launcher для запроса разрешения камеры
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            // Разрешение получено, запускаем камеру
+            android.util.Log.d("RoutesScreen", "Разрешение получено, запуск камеры для заказа: $selectedOrderForPhoto")
+            launchCamera()
+        } else {
+            android.util.Log.e("RoutesScreen", "Разрешение камеры не предоставлено")
+            Toast.makeText(context, "Необходимо разрешение камеры для фотографирования", Toast.LENGTH_LONG).show()
+        }
+    }
+    
+    // Launcher для QR сканирования - ВРЕМЕННО ОТКЛЮЧЕН
+    /*
     val qrScanLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -129,8 +263,72 @@ fun RoutesScreen(
             }
         }
     }
+    */
     
-    // Функция для показа диалога сканирования
+    // Функция для конвертации фото в base64
+    fun convertImageToBase64(uri: Uri): String? {
+        return try {
+            android.util.Log.d("RoutesScreen", "Начало конвертации фото в base64: $uri")
+            
+            val inputStream: InputStream? = context.contentResolver.openInputStream(uri)
+            if (inputStream == null) {
+                android.util.Log.e("RoutesScreen", "Не удалось открыть поток для чтения файла")
+                return null
+            }
+            
+            val bitmap = BitmapFactory.decodeStream(inputStream)
+            inputStream.close()
+            
+            if (bitmap == null) {
+                android.util.Log.e("RoutesScreen", "Не удалось декодировать bitmap из файла")
+                return null
+            }
+            
+            android.util.Log.d("RoutesScreen", "Bitmap декодирован: ${bitmap.width}x${bitmap.height}")
+            
+            val outputStream = ByteArrayOutputStream()
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 80, outputStream) // Сжимаем до 80% качества
+            val byteArray = outputStream.toByteArray()
+            outputStream.close()
+            
+            android.util.Log.d("RoutesScreen", "Размер JPEG после сжатия: ${byteArray.size} байт")
+            
+            val base64String = android.util.Base64.encodeToString(byteArray, android.util.Base64.NO_WRAP)
+            android.util.Log.d("RoutesScreen", "Размер base64 строки: ${base64String.length} символов")
+            
+            base64String
+        } catch (e: Exception) {
+            android.util.Log.e("RoutesScreen", "Ошибка конвертации изображения в base64", e)
+            null
+        }
+    }
+    
+    // Функция для проверки разрешений и запуска камеры
+    fun checkCameraPermissionAndTakePhoto(orderId: String) {
+        selectedOrderForPhoto = orderId
+        
+        when {
+            ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.CAMERA
+            ) == PackageManager.PERMISSION_GRANTED -> {
+                // Разрешение уже есть, запускаем камеру
+                launchCamera()
+            }
+            else -> {
+                // Запрашиваем разрешение
+                cameraPermissionLauncher.launch(android.Manifest.permission.CAMERA)
+            }
+        }
+    }
+    
+    // Функция для фотографирования акта
+    val takePhotoForOrder: (String) -> Unit = { orderId ->
+        checkCameraPermissionAndTakePhoto(orderId)
+    }
+    
+    // Функция для показа диалога сканирования - ВРЕМЕННО ОТКЛЮЧЕНА
+    /*
     val showScanDialogForOrder: (String, List<OrderItem>) -> Unit = { orderId, items ->
         selectedOrderId = orderId
         scanItems = items.map { item ->
@@ -144,6 +342,7 @@ fun RoutesScreen(
         }
         showScanDialog = true
     }
+    */
     
     LaunchedEffect(selectedDate) {
         viewModel.loadRoutesForDate(selectedDate)
@@ -263,7 +462,11 @@ fun RoutesScreen(
                     ) {
                         // Статистика заказов
                         item {
-                            OrderStatisticsCard(statistics = uiState.orderStatistics)
+                            OrderStatisticsCard(
+                                statistics = uiState.orderStatistics,
+                                isOnline = uiState.isOnline,
+                                pendingSyncCount = uiState.pendingSyncCount
+                            )
                         }
                         
                         // Отображаем остановки с заказами
@@ -284,14 +487,14 @@ fun RoutesScreen(
                                     onCancelStatus = { viewModel.cancelOrderStatus(it) },
                                     onShowDetails = { viewModel.showOrderDetailsDialog(it) },
                                     onScanQr = { orderId -> 
-                                        val order = uiState.sortedOrders.find { it.order.id == orderId }
-                                        order?.let { orderWithInfo ->
-                                            showScanDialogForOrder(orderId, orderWithInfo.order.items)
-                                        }
+                                        // НОВЫЙ ФУНКЦИОНАЛ: Фотографирование акта
+                                        takePhotoForOrder(orderId)
                                     },
                                     onShowOrderItems = { viewModel.showOrderItemsDialog(it) },
-                                    animatingStopId = uiState.animatingStopId,
-                                    scannedOrders = scannedOrders
+                                    onNavigateToAddress = { address ->
+                                        NavigationUtils.openYandexMaps(context, address)
+                                    },
+                                    animatingStopId = uiState.animatingStopId
                                 )
                             }
                         }
@@ -319,11 +522,16 @@ fun RoutesScreen(
             onDismiss = { viewModel.hideOrderItemsDialog() },
             onShowSpecification = { _ ->
                 showSpecificationDialog = true
+            },
+            onShowAddService = { orderId ->
+                selectedOrderForService = orderId
+                showAddServiceDialog = true
             }
         )
     }
     
-    // Диалог для сканирования товаров
+    // Диалог для сканирования товаров - ВРЕМЕННО ОТКЛЮЧЕН
+    /*
     if (showScanDialog) {
         OrderScanDialog(
             orderId = selectedOrderId,
@@ -339,6 +547,7 @@ fun RoutesScreen(
             }
         )
     }
+    */
     
     // Диалог для выбора экипажа
     if (showCrewDialog) {
@@ -361,8 +570,102 @@ fun RoutesScreen(
     
     // Диалог для отображения спецификации
     if (showSpecificationDialog) {
+        val orderName = uiState.selectedOrderForItems?.id ?: ""
         SpecificationDialog(
+            orderName = orderName,
             onDismiss = { showSpecificationDialog = false }
+        )
+    }
+    
+    // Диалог для добавления услуги
+    if (showAddServiceDialog) {
+        AddServiceDialog(
+            orderId = selectedOrderForService,
+            onDismiss = { 
+                showAddServiceDialog = false
+                selectedOrderForService = ""
+            }
+        )
+    }
+    
+    // Диалог подтверждения отправки фото акта
+    if (showPhotoDialog && capturedImageUri != null) {
+        AlertDialog(
+            onDismissRequest = { 
+                showPhotoDialog = false
+                capturedImageUri = null
+                temporaryPhotoUri = null
+            },
+            title = { Text("Отправить фото акта?") },
+            text = { Text("Фотография акта будет отправлена в 1С для заказа $selectedOrderForPhoto") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        // Конвертируем фото в base64 и отправляем
+                        try {
+                            val base64Image = convertImageToBase64(capturedImageUri!!)
+                            if (base64Image != null) {
+                                coroutineScope.launch {
+                                    try {
+                                        viewModel.sendActPhoto(selectedOrderForPhoto, base64Image)
+                                        Toast.makeText(
+                                            context,
+                                            "Фото акта успешно отправлено",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                        showPhotoDialog = false
+                                        capturedImageUri = null
+                                        temporaryPhotoUri = null
+                                    } catch (e: Exception) {
+                                        android.util.Log.e("RoutesScreen", "Ошибка отправки фото", e)
+                                        Toast.makeText(
+                                            context,
+                                            "Ошибка отправки фото: ${e.message}",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                        showPhotoDialog = false
+                                        capturedImageUri = null
+                                        temporaryPhotoUri = null
+                                    }
+                                }
+                            } else {
+                                android.util.Log.e("RoutesScreen", "Ошибка конвертации фото в base64")
+                                Toast.makeText(
+                                    context,
+                                    "Ошибка конвертации фото",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                showPhotoDialog = false
+                                capturedImageUri = null
+                                temporaryPhotoUri = null
+                            }
+                        } catch (e: Exception) {
+                            android.util.Log.e("RoutesScreen", "Ошибка обработки фото", e)
+                            Toast.makeText(
+                                context,
+                                "Ошибка обработки фото: ${e.message}",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            showPhotoDialog = false
+                            capturedImageUri = null
+                            temporaryPhotoUri = null
+                        }
+                    }
+                ) {
+                    Text("Отправить")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { 
+                        showPhotoDialog = false
+                        capturedImageUri = null
+                        temporaryPhotoUri = null
+                    }
+                ) {
+                    Text("Отмена")
+                }
+            }
         )
     }
 }
@@ -375,8 +678,7 @@ private fun OrderCard(
     onShowDetails: (String) -> Unit,
     onScanQr: (String) -> Unit,
     onShowOrderItems: (String) -> Unit,
-    isAnimating: Boolean = false,
-    isFullyScanned: Boolean = false
+    isAnimating: Boolean = false
 ) {
     val order = orderWithInfo.order
     val address = orderWithInfo.address
@@ -398,11 +700,9 @@ private fun OrderCard(
                     .padding(16.dp)
                     .padding(end = 140.dp) // Отступ справа для кнопок
             ) {
-                // Заголовок карточки - только номер заказа (кликабельный)
-                Text(
-                    text = stringResource(R.string.order_id, order.id),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                // Заголовок карточки - только номер заказа (кликабельный) с иконкой услуг
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .padding(bottom = 16.dp)
                         .clickable(
@@ -411,7 +711,22 @@ private fun OrderCard(
                         ) { 
                             onShowOrderItems(order.id) 
                         }
-                )
+                ) {
+                    Text(
+                        text = stringResource(R.string.order_id, order.id),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    
+                    // Иконка услуг, если есть оплаченные услуги или услуги от водителя
+                    if (!order.service.isNullOrEmpty() || !order.serviceother.isNullOrEmpty()) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "🛠️",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                    }
+                }
                 
                 // Количество товаров
                 Text(
@@ -487,25 +802,47 @@ private fun OrderCard(
                     )
                 }
                 
-                // Кнопка сканирования QR-кода (внизу)
-                IconButton(
-                    onClick = { onScanQr(order.id) },
-                    modifier = Modifier.size(48.dp)
+                // Кнопка фотографирования акта (внизу)
+                Box(
+                    modifier = Modifier.size(48.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    if (isFullyScanned) {
-                        // Показываем галочку, если все товары отсканированы
-                        Text(
-                            text = "✅",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    } else {
-                        // Показываем камеру, если сканирование не завершено
+                    IconButton(
+                        onClick = { onScanQr(order.id) },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        // Показываем иконку фотоаппарата для фотографирования акта
                         Text(
                             text = "📷",
                             style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.secondary
+                            color = if (order.photoSent) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            }
                         )
+                    }
+                    
+                    // Показываем зеленую галочку если фото отправлено
+                    if (order.photoSent) {
+                        Box(
+                            modifier = Modifier
+                                .size(20.dp)
+                                .align(Alignment.TopEnd)
+                                .background(
+                                    color = Color(0xFF4CAF50),
+                                    shape = CircleShape
+                                )
+                                .padding(2.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "✓",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
@@ -715,49 +1052,84 @@ private fun DrawerContent(
 }
 
 @Composable
-fun OrderStatisticsCard(statistics: OrderStatistics) {
+fun OrderStatisticsCard(
+    statistics: OrderStatistics,
+    isOnline: Boolean = true,
+    pendingSyncCount: Int = 0
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
+            containerColor = if (!isOnline) MaterialTheme.colorScheme.errorContainer 
+            else MaterialTheme.colorScheme.surfaceVariant
         )
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Общее количество заказов
-            StatisticItem(
-                label = "Всего",
-                value = statistics.totalOrders.toString(),
-                color = MaterialTheme.colorScheme.primary
-            )
+        Column {
+            // Индикатор офлайн режима
+            if (!isOnline || pendingSyncCount > 0) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (!isOnline) {
+                            Text(
+                                text = "Офлайн режим",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        } else if (pendingSyncCount > 0) {
+                            Text(
+                                text = "Синхронизация: $pendingSyncCount",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
             
-            // Доставленные заказы
-            StatisticItem(
-                label = "Доставлено",
-                value = statistics.deliveredOrders.toString(),
-                color = MaterialTheme.colorScheme.primary
-            )
-            
-            // Ожидающие заказы
-            StatisticItem(
-                label = "Ожидает",
-                value = statistics.pendingOrders.toString(),
-                color = MaterialTheme.colorScheme.secondary
-            )
-            
-            // Другие статусы
-            if (statistics.otherStatusOrders > 0) {
+            // Основная статистика
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Общее количество заказов
                 StatisticItem(
-                    label = "Другие",
-                    value = statistics.otherStatusOrders.toString(),
-                    color = MaterialTheme.colorScheme.tertiary
+                    label = "Всего",
+                    value = statistics.totalOrders.toString(),
+                    color = MaterialTheme.colorScheme.primary
                 )
+                
+                // Доставленные заказы
+                StatisticItem(
+                    label = "Доставлено",
+                    value = statistics.deliveredOrders.toString(),
+                    color = MaterialTheme.colorScheme.primary
+                )
+                
+                // Ожидающие заказы
+                StatisticItem(
+                    label = "Ожидает",
+                    value = statistics.pendingOrders.toString(),
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                
+                // Другие статусы
+                if (statistics.otherStatusOrders > 0) {
+                    StatisticItem(
+                        label = "Другие",
+                        value = statistics.otherStatusOrders.toString(),
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                }
             }
         }
     }
@@ -796,8 +1168,8 @@ private fun StopCard(
     onShowDetails: (String) -> Unit,
     onScanQr: (String) -> Unit,
     onShowOrderItems: (String) -> Unit,
-    animatingStopId: String?,
-    scannedOrders: Set<String>
+    onNavigateToAddress: (String) -> Unit,
+    animatingStopId: String?
 ) {
     val stop = stopWithInfo.stop
     val isAnimating = animatingStopId == stop.id
@@ -845,9 +1217,15 @@ private fun StopCard(
                 containerColor = animatedCardColor
             )
         ) {
-        Column(
-            modifier = Modifier.padding(16.dp)
+        Box(
+            modifier = Modifier.fillMaxWidth()
         ) {
+            // Основной контент карточки
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp)
+            ) {
             // Заголовок остановки
             Text(
                 text = "Остановка ${stopWithInfo.stopPosition + 1}",
@@ -864,14 +1242,35 @@ private fun StopCard(
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary
             )
-            Text(
-                text = stop.address,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(bottom = 8.dp)
-            )
+            
+            // Адрес с кнопкой навигации
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Блок с адресом - ограничен до середины карточки
+                Text(
+                    text = stop.address,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .fillMaxWidth(0.5f) // Ограничиваем до половины ширины
+                        .padding(bottom = 8.dp, end = 8.dp)
+                )
+                
+                // Кнопка навигации справа от ограниченного блока
+                IconButton(
+                    onClick = { onNavigateToAddress(stop.address) },
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Text(
+                        text = "🧭",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+            }
             
             // Временной интервал остановки
             Text(
@@ -887,20 +1286,24 @@ private fun StopCard(
             )
             
             // Информация о заказчике
-            Text(
-                text = "Заказчик: ${stop.customerName}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(bottom = 8.dp)
-            )
+            stop.customerName?.let { customerName ->
+                Text(
+                    text = "Заказчик: $customerName",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+            }
             
             // Контактное лицо
-            Text(
-                text = "Контакт: ${stop.contactPerson.name}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 8.dp)
-            )
+            stop.contactPerson?.name?.let { contactName ->
+                Text(
+                    text = "Контакт: $contactName",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+            }
             
             // Количество заказов на остановке и статус
             Row(
@@ -941,43 +1344,6 @@ private fun StopCard(
                 )
             }
             
-            // Кнопки управления остановкой
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // Кнопка "Все доставлено" - всегда активна
-                OutlinedButton(
-                    onClick = { onMarkStopAsDelivered(stop.id) },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = MaterialTheme.colorScheme.primary
-                    )
-                ) {
-                    Text(
-                        text = "Все доставлено",
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1
-                    )
-                }
-                
-                // Кнопка "Отменить статус" - всегда активна
-                OutlinedButton(
-                    onClick = { onCancelStopStatus(stop.id) },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error
-                    )
-                ) {
-                    Text(
-                        text = stringResource(R.string.cancel_status),
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1
-                    )
-                }
-            }
             
             // Список заказов
             stopWithInfo.orders.forEach { orderWithInfo ->
@@ -988,13 +1354,43 @@ private fun StopCard(
                     onShowDetails = onShowDetails,
                     onScanQr = onScanQr,
                     onShowOrderItems = onShowOrderItems,
-                    isAnimating = false, // Убираем анимацию из заказов
-                    isFullyScanned = scannedOrders.contains(orderWithInfo.order.id)
+                    isAnimating = false // Убираем анимацию из заказов
                 )
                 
                 if (orderWithInfo != stopWithInfo.orders.last()) {
                     Spacer(modifier = Modifier.height(8.dp))
                 }
+            }
+            }
+            
+            // Динамическая кнопка (Доставлено/Отменить) в правом верхнем углу
+            val isDelivered = stopWithInfo.status == OrderStatus.DELIVERED
+            val buttonText = if (isDelivered) "Отменить" else "Доставлено"
+            val buttonColor = if (isDelivered) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+            
+            OutlinedButton(
+                onClick = { 
+                    if (isDelivered) {
+                        onCancelStopStatus(stop.id)
+                    } else {
+                        onMarkStopAsDelivered(stop.id)
+                    }
+                },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
+                    .width(120.dp)
+                    .height(40.dp),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = buttonColor
+                )
+            ) {
+                Text(
+                    text = buttonText,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    textAlign = TextAlign.Center
+                )
             }
         }
         }

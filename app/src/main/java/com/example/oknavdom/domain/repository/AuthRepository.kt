@@ -7,4 +7,24 @@ interface AuthRepository {
     suspend fun logout()
     suspend fun isLoggedIn(): Boolean
     suspend fun loadRoutesForDate(date: String): Result<List<Route>>
+    suspend fun getSpecification(orderName: String): Result<String>
+    suspend fun endDelivery(orderNames: String): Result<Unit>
+    suspend fun updateOrderStatus(orderName: String, status: String): Result<Unit>
+    suspend fun endDeliveryBack(orderName: String): Result<Unit>
+    suspend fun setFile(orderName: String, fileBase64: String): Result<Unit>
+    suspend fun getServiceList(): Result<List<String>>
+    suspend fun addService(
+        orderName: String,
+        serviceName: String,
+        floors: Int,
+        quantity: Int,
+        comment: String,
+        performers: String
+    ): Result<Unit>
+    
+    // Методы для работы с сохраненными учетными данными
+    fun getSavedLogin(): String?
+    fun getSavedPassword(): String?
+    fun hasSavedCredentials(): Boolean
+    fun clearSavedCredentials()
 }

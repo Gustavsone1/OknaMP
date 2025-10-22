@@ -79,4 +79,8 @@
     <string name="barcode">Штрих-код: %s</string>
     <string name="total_items">Всего изделий</string>
     <string name="items_count">шт.</string>
+    
+    <!-- Navigation -->
+    <string name="navigate_to_address">Навигация</string>
+    <string name="open_in_yandex_maps">Открыть в Яндекс.Картах</string>
 </resources>

@@ -26,18 +26,27 @@ data class Stop(
     val id: String,
     val address: String,
     val deliveryTime: String, // Временной интервал доставки
-    val customerName: String, // Имя заказчика (берется из первого заказа)
-    val contactPerson: ContactPerson, // Контакты принимающего лица (берется из первого заказа)
-    val orders: List<Order>
+    val customerName: String? = null, // Имя заказчика (берется из первого заказа)
+    val contactPerson: ContactPerson? = null, // Контакты принимающего лица (берется из первого заказа)
+    val orders: List<Order>,
+    val countorders: Int = 0, // Количество заказов на остановке
+    val enddelivery: Boolean = false // Статус завершения доставки остановки
 )
 
 data class Order(
     val id: String,
     val customerName: String,
     val items: List<OrderItem>,
-    val deliveryTime: String, // Временной интервал доставки
+    val deliveryTime: String? = null, // Временной интервал доставки (может быть null)
     val contactPerson: ContactPerson, // Контакты принимающего лица
-    val specificationHtml: String? = null // HTML акт приёмки
+    val specificationHtml: String? = null, // HTML акт приёмки
+    val status: String = "Новый", // Статус заказа из 1С
+    val deliveryend: Boolean = false, // Статус завершения доставки заказа
+    val comment: String = "", // Комментарий к заказу
+    val commenvozvrat: String = "", // Комментарий о возврате
+    var photoSent: Boolean = false, // Флаг отправки фото акта (локальный)
+    val service: List<ServiceInfo>? = null, // Оплаченные услуги
+    val serviceother: List<ServiceOther>? = null // Услуги, добавленные водителем
 )
 
 data class ContactPerson(
@@ -50,6 +59,25 @@ data class OrderItem(
     val name: String,
     val quantity: Int,
     val barcode: String? = null // Штрих-код товара
+)
+
+// Модель для информации об оплаченной услуге
+data class ServiceInfo(
+    val name: String,
+    val qu: Int, // Количество (за сколько оплатили)
+    val ed: String? = null, // Единица измерения
+    val price: Double? = null, // Цена за единицу
+    val sum: Double? = null // Общая сумма
+)
+
+// Модель для услуги, добавленной водителем
+data class ServiceOther(
+    val servicename: String, // Наименование услуги
+    val floors: Int, // На какой этаж (или метров разноса)
+    val quantity: Int, // Количество изделий
+    val comment: String, // Комментарий
+    val performers: String, // "Общими силами", "Силами водителя" или "Силами грузчиков"
+    val localId: String? = null // Локальный ID для избежания дубликатов (timestamp создания)
 )
 
 data class ScanItem(
@@ -99,8 +127,80 @@ data class AuthError(
     val details: String? = null
 )
 
+// Модели для запроса спецификации
+data class SpecificationRequest(
+    val name: String = "getspec", // Вид операции
+    val ordername: String // Номер заказа
+)
+
+// Модели для завершения доставки
+data class EndDeliveryRequest(
+    val name: String = "enddelivery", // Вид операции
+    val ordername: String // Номера заказов через запятую
+)
+
+// Модели для отмены статуса доставки
+data class EndDeliveryBackRequest(
+    val name: String = "enddeliveryback", // Вид операции
+    val ordername: String // Номер заказа для отмены статуса
+)
+
+// Модели для отправки файла в 1С
+data class SetFileRequest(
+    val name: String = "setfile", // Вид операции
+    val ordername: String, // Номер заказа
+    val file: String // Файл в формате base64
+)
+
+// Модели для обновления статуса заказа
+data class UpdateOrderStatusRequest(
+    val name: String = "updatestatus", // Вид операции
+    val ordername: String, // Номер заказа
+    val status: String // Новый статус заказа
+)
+
 // Временная модель для отладки API 1С
 data class ApiDebugResponse(
     val rawResponse: String,
     val isJson: Boolean = false
+)
+
+// Модели для офлайн функциональности
+data class PendingRequest(
+    val id: String,
+    val type: PendingRequestType,
+    val orderNames: String,
+    val timestamp: Long,
+    val retryCount: Int = 0
+)
+
+enum class PendingRequestType {
+    END_DELIVERY,
+    UPDATE_ORDER_STATUS,
+    END_DELIVERY_BACK,
+    SET_FILE
+}
+
+// Модели для работы с услугами
+data class GetServiceListRequest(
+    val name: String = "getservicelist"
+)
+
+// Модель для добавления услуги к заказу
+data class AddServiceRequest(
+    val name: String = "addservice",
+    val ordername: String, // Номер заказа
+    val servicename: String, // Наименование услуги
+    val floors: Int, // На какой этаж поднимали (или метров разноса)
+    val quantity: Int, // Количество изделий из заказа, которые подняли/разнесли
+    val comment: String, // Комментарий
+    val performers: String, // "Общими силами", "Силами водителя" или "Силами грузчиков"
+    val createdby: String, // Логин водителя, который добавил услугу (например: "ЗамятинСА")
+    val dt: String // Дата отправки данных (формат: dd.MM.yyyy)
+)
+
+// Модель ответа при добавлении услуги
+data class AddServiceResponse(
+    val result: Boolean, // Успешность операции
+    val message: String // Сообщение от сервера
 )

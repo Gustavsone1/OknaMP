@@ -2,10 +2,21 @@ package com.example.oknavdom.data.repository
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.example.oknavdom.data.local.CredentialsManager
 import com.example.oknavdom.data.remote.ApiErrorHandler
 import com.example.oknavdom.data.remote.AuthApiService
+import com.example.oknavdom.data.network.NetworkUtils
 import com.example.oknavdom.domain.model.LoginRequest
+import com.example.oknavdom.domain.model.SpecificationRequest
+import com.example.oknavdom.domain.model.EndDeliveryRequest
+import com.example.oknavdom.domain.model.EndDeliveryBackRequest
+import com.example.oknavdom.domain.model.SetFileRequest
+import com.example.oknavdom.domain.model.UpdateOrderStatusRequest
+import com.example.oknavdom.domain.model.PendingRequestType
+import com.example.oknavdom.domain.model.GetServiceListRequest
+import com.example.oknavdom.domain.model.AddServiceRequest
 import com.example.oknavdom.domain.repository.AuthRepository
+import com.example.oknavdom.domain.repository.PendingRequestRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -16,7 +27,10 @@ import javax.inject.Singleton
 @Singleton
 class AuthRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val authApiService: AuthApiService
+    private val authApiService: AuthApiService,
+    private val networkUtils: NetworkUtils,
+    private val pendingRequestRepository: PendingRequestRepository,
+    private val credentialsManager: CredentialsManager
 ) : AuthRepository {
 
     private val prefs: SharedPreferences = context.getSharedPreferences("auth_prefs", Context.MODE_PRIVATE)
@@ -91,6 +105,9 @@ class AuthRepositoryImpl @Inject constructor(
                     }
                     
                     if (loginResponse.success == true) {
+                        // Сохраняем учетные данные в зашифрованном виде
+                        credentialsManager.saveCredentials(phoneOrEmail, password)
+                        
                         // Сохраняем информацию о водителе
                         val editor = prefs.edit()
             .putBoolean("is_logged_in", true)
@@ -138,7 +155,7 @@ class AuthRepositoryImpl @Inject constructor(
                         
                         Result.success(loginResponse.driver?.id ?: "success")
                     } else {
-                        val errorMessage = loginResponse?.error ?: "Неверный логин или пароль"
+                        val errorMessage = loginResponse.error ?: "Неверный логин или пароль"
                         Result.failure(Exception(errorMessage))
                     }
                 } else {
@@ -187,6 +204,9 @@ class AuthRepositoryImpl @Inject constructor(
                 // Логируем ошибку, но не прерываем процесс выхода
                 android.util.Log.w("AuthRepository", "Ошибка при выходе: ${exception.message}")
             } finally {
+                // Очищаем сохраненные учетные данные
+                credentialsManager.clearCredentials()
+                
                 // Очищаем все локальные данные
         prefs.edit()
                         .remove("driver_id")
@@ -218,10 +238,9 @@ class AuthRepositoryImpl @Inject constructor(
                 val driverId = prefs.getString("driver_id", null)
                 val driverName = prefs.getString("driver_name", null)
                 val driverLogin = prefs.getString("driver_login", null)
-                val driverPhone = prefs.getString("driver_phone", null)
-                val vehiclePlate = prefs.getString("vehicle_plate", null)
+                val savedPassword = credentialsManager.getSavedPassword()
 
-                if (driverId == null || driverName == null || driverLogin == null) {
+                if (driverId == null || driverName == null || driverLogin == null || savedPassword == null) {
                     return@withContext Result.failure(Exception("Водитель не авторизован"))
                 }
 
@@ -229,7 +248,7 @@ class AuthRepositoryImpl @Inject constructor(
                 val request = com.example.oknavdom.domain.model.LoginRequest(
                     name = "Authorization",
                     login = driverLogin, // Используем сохраненный логин
-                    password = "12345", // Используем дефолтный пароль (можно сохранить и его)
+                    password = savedPassword, // Используем сохраненный пароль
                     dt = date
                 )
 
@@ -245,17 +264,29 @@ class AuthRepositoryImpl @Inject constructor(
                 if (response.isSuccessful) {
                     val loginResponse = response.body()
                     if (loginResponse?.success == true && loginResponse.todayRoutes != null) {
+                        android.util.Log.d("AuthRepository", "Starting deduplication for ${loginResponse.todayRoutes.size} routes")
+                        
+                        // Применяем дедупликацию услуг перед сохранением
+                        val deduplicatedRoutes = try {
+                            deduplicateServiceOther(loginResponse.todayRoutes)
+                        } catch (e: Exception) {
+                            android.util.Log.e("AuthRepository", "Ошибка в deduplicateServiceOther", e)
+                            throw e
+                        }
+                        
+                        android.util.Log.d("AuthRepository", "Deduplication completed successfully")
+                        
                         // Сохраняем новые данные маршрутов
                         val gson = com.google.gson.Gson()
-                        val routesJson = gson.toJson(loginResponse.todayRoutes)
+                        val routesJson = gson.toJson(deduplicatedRoutes)
                         prefs.edit()
                             .putString("today_routes_data", routesJson)
-                            .putInt("today_routes_count", loginResponse.todayRoutes.size)
-                            .putInt("today_total_orders", loginResponse.todayRoutes.sumOf { it.totalOrders })
+                            .putInt("today_routes_count", deduplicatedRoutes.size)
+                            .putInt("today_total_orders", deduplicatedRoutes.sumOf { it.totalOrders })
                             .apply()
 
-                        android.util.Log.d("AuthRepository", "Routes loaded successfully: ${loginResponse.todayRoutes.size} routes")
-                        Result.success(loginResponse.todayRoutes)
+                        android.util.Log.d("AuthRepository", "Routes loaded successfully: ${deduplicatedRoutes.size} routes")
+                        Result.success(deduplicatedRoutes)
                     } else {
                         val errorMessage = loginResponse?.error ?: "Не удалось загрузить маршруты"
                         android.util.Log.e("AuthRepository", "Routes loading failed: $errorMessage")
@@ -270,6 +301,572 @@ class AuthRepositoryImpl @Inject constructor(
                 android.util.Log.e("AuthRepository", "Ошибка загрузки маршрутов", exception)
                 Result.failure(exception)
             }
+        }
+    }
+
+    override suspend fun getSpecification(orderName: String): Result<String> {
+        return withContext(Dispatchers.IO) {
+            try {
+                // Проверяем авторизацию
+                val isLoggedIn = prefs.getBoolean("is_logged_in", false)
+                if (!isLoggedIn) {
+                    return@withContext Result.failure(Exception("Водитель не авторизован"))
+                }
+
+                // Создаем запрос для получения спецификации
+                val request = SpecificationRequest(
+                    name = "getspec",
+                    ordername = orderName
+                )
+
+                android.util.Log.d("AuthRepository", "=== GETTING SPECIFICATION ===")
+                android.util.Log.d("AuthRepository", "Order name: $orderName")
+                android.util.Log.d("AuthRepository", "Request body: $request")
+
+                val response = authApiService.getSpecification(request)
+
+                android.util.Log.d("AuthRepository", "Specification response code: ${response.code()}")
+                
+                if (response.isSuccessful) {
+                    val responseBody = response.body()
+                    if (responseBody != null) {
+                        val htmlContent = responseBody.string()
+                        android.util.Log.d("AuthRepository", "Specification HTML length: ${htmlContent.length}")
+                        android.util.Log.d("AuthRepository", "Specification HTML preview: ${htmlContent.take(200)}...")
+                        Result.success(htmlContent)
+                    } else {
+                        android.util.Log.e("AuthRepository", "Specification response body is null")
+                        Result.failure(Exception("Пустой ответ от сервера"))
+                    }
+                } else {
+                    val errorBody = response.errorBody()?.string() ?: "Unknown error"
+                    android.util.Log.e("AuthRepository", "HTTP Error ${response.code()}: $errorBody")
+                    Result.failure(Exception("Ошибка загрузки спецификации: ${response.code()}"))
+                }
+            } catch (exception: Exception) {
+                android.util.Log.e("AuthRepository", "Ошибка загрузки спецификации", exception)
+                Result.failure(exception)
+            }
+        }
+    }
+
+    override suspend fun endDelivery(orderNames: String): Result<Unit> {
+        return withContext(Dispatchers.IO) {
+            try {
+                // Проверяем авторизацию
+                val isLoggedIn = prefs.getBoolean("is_logged_in", false)
+                if (!isLoggedIn) {
+                    return@withContext Result.failure(Exception("Водитель не авторизован"))
+                }
+
+                // Проверяем наличие интернета
+                if (!networkUtils.isNetworkAvailable()) {
+                    android.util.Log.d("AuthRepository", "Нет интернета, сохраняем запрос в офлайн режиме: $orderNames")
+                    
+                    // Сохраняем запрос для последующей отправки
+                    val requestId = pendingRequestRepository.addPendingRequest(
+                        type = PendingRequestType.END_DELIVERY,
+                        orderNames = orderNames
+                    )
+                    
+                    android.util.Log.d("AuthRepository", "Запрос сохранен с ID: $requestId")
+                    return@withContext Result.success(Unit)
+                }
+
+                // Создаем запрос для завершения доставки
+                val request = EndDeliveryRequest(
+                    name = "enddelivery",
+                    ordername = orderNames
+                )
+
+                android.util.Log.d("AuthRepository", "=== ENDING DELIVERY ===")
+                android.util.Log.d("AuthRepository", "Order names: $orderNames")
+                android.util.Log.d("AuthRepository", "Request body: $request")
+
+                val response = authApiService.endDelivery(request)
+
+                android.util.Log.d("AuthRepository", "End delivery response code: ${response.code()}")
+                
+                if (response.isSuccessful) {
+                    android.util.Log.d("AuthRepository", "Delivery ended successfully")
+                    Result.success(Unit)
+                } else {
+                    val errorBody = response.errorBody()?.string() ?: "Unknown error"
+                    android.util.Log.e("AuthRepository", "HTTP Error ${response.code()}: $errorBody")
+                    
+                    // При ошибке сохраняем запрос для повторной попытки
+                    android.util.Log.d("AuthRepository", "Ошибка отправки, сохраняем запрос для повторной попытки")
+                    pendingRequestRepository.addPendingRequest(
+                        type = PendingRequestType.END_DELIVERY,
+                        orderNames = orderNames
+                    )
+                    
+                    Result.failure(Exception("Ошибка завершения доставки: ${response.code()}"))
+                }
+            } catch (exception: Exception) {
+                android.util.Log.e("AuthRepository", "Ошибка завершения доставки", exception)
+                
+                // При любой ошибке сохраняем запрос для повторной попытки
+                android.util.Log.d("AuthRepository", "Исключение при отправке, сохраняем запрос для повторной попытки")
+                try {
+                    pendingRequestRepository.addPendingRequest(
+                        type = PendingRequestType.END_DELIVERY,
+                        orderNames = orderNames
+                    )
+                } catch (e: Exception) {
+                    android.util.Log.e("AuthRepository", "Ошибка сохранения запроса в офлайн", e)
+                }
+                
+                Result.failure(exception)
+            }
+        }
+    }
+
+    override suspend fun updateOrderStatus(orderName: String, status: String): Result<Unit> {
+        return withContext(Dispatchers.IO) {
+            try {
+                // Проверяем авторизацию
+                val isLoggedIn = prefs.getBoolean("is_logged_in", false)
+                if (!isLoggedIn) {
+                    return@withContext Result.failure(Exception("Водитель не авторизован"))
+                }
+
+                // Проверяем наличие интернета
+                if (!networkUtils.isNetworkAvailable()) {
+                    android.util.Log.d("AuthRepository", "Нет интернета, сохраняем запрос обновления статуса в офлайн режиме: $orderName -> $status")
+                    
+                    // Сохраняем запрос для последующей отправки
+                    val requestId = pendingRequestRepository.addPendingRequest(
+                        type = PendingRequestType.UPDATE_ORDER_STATUS,
+                        orderNames = "$orderName:$status" // Используем формат "orderName:status"
+                    )
+                    
+                    android.util.Log.d("AuthRepository", "Запрос обновления статуса сохранен с ID: $requestId")
+                    return@withContext Result.success(Unit)
+                }
+
+                // Создаем запрос для обновления статуса заказа
+                val request = UpdateOrderStatusRequest(
+                    name = "updatestatus",
+                    ordername = orderName,
+                    status = status
+                )
+
+                android.util.Log.d("AuthRepository", "=== UPDATING ORDER STATUS ===")
+                android.util.Log.d("AuthRepository", "Order name: $orderName")
+                android.util.Log.d("AuthRepository", "New status: $status")
+                android.util.Log.d("AuthRepository", "Request body: $request")
+
+                val response = authApiService.updateOrderStatus(request)
+
+                android.util.Log.d("AuthRepository", "Update order status response code: ${response.code()}")
+                
+                if (response.isSuccessful) {
+                    android.util.Log.d("AuthRepository", "Order status updated successfully")
+                    Result.success(Unit)
+                } else {
+                    val errorBody = response.errorBody()?.string() ?: "Unknown error"
+                    android.util.Log.e("AuthRepository", "HTTP Error ${response.code()}: $errorBody")
+                    
+                    // При ошибке сохраняем запрос для повторной попытки
+                    android.util.Log.d("AuthRepository", "Ошибка отправки, сохраняем запрос для повторной попытки")
+                    pendingRequestRepository.addPendingRequest(
+                        type = PendingRequestType.UPDATE_ORDER_STATUS,
+                        orderNames = "$orderName:$status"
+                    )
+                    
+                    Result.failure(Exception("Ошибка обновления статуса заказа: ${response.code()}"))
+                }
+            } catch (exception: Exception) {
+                android.util.Log.e("AuthRepository", "Ошибка обновления статуса заказа", exception)
+                
+                // При любой ошибке сохраняем запрос для повторной попытки
+                android.util.Log.d("AuthRepository", "Исключение при отправке, сохраняем запрос для повторной попытки")
+                try {
+                    pendingRequestRepository.addPendingRequest(
+                        type = PendingRequestType.UPDATE_ORDER_STATUS,
+                        orderNames = "$orderName:$status"
+                    )
+                } catch (e: Exception) {
+                    android.util.Log.e("AuthRepository", "Ошибка сохранения запроса в офлайн", e)
+                }
+                
+                Result.failure(exception)
+            }
+        }
+    }
+
+    override suspend fun endDeliveryBack(orderName: String): Result<Unit> {
+        return withContext(Dispatchers.IO) {
+            try {
+                // Проверяем авторизацию
+                val isLoggedIn = prefs.getBoolean("is_logged_in", false)
+                if (!isLoggedIn) {
+                    return@withContext Result.failure(Exception("Водитель не авторизован"))
+                }
+
+                // Проверяем наличие интернета
+                if (!networkUtils.isNetworkAvailable()) {
+                    android.util.Log.d("AuthRepository", "Нет интернета, сохраняем запрос отмены статуса в офлайн режиме: $orderName")
+                    
+                    // Сохраняем запрос для последующей отправки
+                    val requestId = pendingRequestRepository.addPendingRequest(
+                        type = PendingRequestType.END_DELIVERY_BACK,
+                        orderNames = orderName
+                    )
+                    
+                    android.util.Log.d("AuthRepository", "Запрос отмены статуса сохранен с ID: $requestId")
+                    return@withContext Result.success(Unit)
+                }
+
+                // Создаем запрос для отмены статуса доставки
+                val request = EndDeliveryBackRequest(
+                    name = "enddeliveryback",
+                    ordername = orderName
+                )
+
+                android.util.Log.d("AuthRepository", "=== CANCELING DELIVERY STATUS ===")
+                android.util.Log.d("AuthRepository", "Order name: $orderName")
+                android.util.Log.d("AuthRepository", "Request body: $request")
+
+                val response = authApiService.endDeliveryBack(request)
+
+                android.util.Log.d("AuthRepository", "End delivery back response code: ${response.code()}")
+                
+                if (response.isSuccessful) {
+                    android.util.Log.d("AuthRepository", "Delivery status canceled successfully")
+                    Result.success(Unit)
+                } else {
+                    val errorBody = response.errorBody()?.string() ?: "Unknown error"
+                    android.util.Log.e("AuthRepository", "HTTP Error ${response.code()}: $errorBody")
+                    
+                    // При ошибке сохраняем запрос для повторной попытки
+                    android.util.Log.d("AuthRepository", "Ошибка отправки, сохраняем запрос для повторной попытки")
+                    pendingRequestRepository.addPendingRequest(
+                        type = PendingRequestType.END_DELIVERY_BACK,
+                        orderNames = orderName
+                    )
+                    
+                    Result.failure(Exception("Ошибка отмены статуса доставки: ${response.code()}"))
+                }
+            } catch (exception: Exception) {
+                android.util.Log.e("AuthRepository", "Ошибка отмены статуса доставки", exception)
+                
+                // При любой ошибке сохраняем запрос для повторной попытки
+                android.util.Log.d("AuthRepository", "Исключение при отправке, сохраняем запрос для повторной попытки")
+                try {
+                    pendingRequestRepository.addPendingRequest(
+                        type = PendingRequestType.END_DELIVERY_BACK,
+                        orderNames = orderName
+                    )
+                } catch (e: Exception) {
+                    android.util.Log.e("AuthRepository", "Ошибка сохранения запроса в офлайн", e)
+                }
+                
+                Result.failure(exception)
+            }
+        }
+    }
+
+    override suspend fun setFile(orderName: String, fileBase64: String): Result<Unit> {
+        return withContext(Dispatchers.IO) {
+            try {
+                // Проверяем авторизацию
+                val isLoggedIn = prefs.getBoolean("is_logged_in", false)
+                if (!isLoggedIn) {
+                    return@withContext Result.failure(Exception("Водитель не авторизован"))
+                }
+
+                // Проверяем наличие интернета
+                if (!networkUtils.isNetworkAvailable()) {
+                    android.util.Log.d("AuthRepository", "Нет интернета, сохраняем запрос отправки файла в офлайн режиме: $orderName")
+                    
+                    // Сохраняем запрос для последующей отправки
+                    val requestId = pendingRequestRepository.addPendingRequest(
+                        type = PendingRequestType.SET_FILE,
+                        orderNames = "$orderName:$fileBase64" // Используем формат "orderName:fileBase64"
+                    )
+                    
+                    android.util.Log.d("AuthRepository", "Запрос отправки файла сохранен с ID: $requestId")
+                    return@withContext Result.success(Unit)
+                }
+
+                // Создаем запрос для отправки файла
+                val request = SetFileRequest(
+                    name = "setfile",
+                    ordername = orderName,
+                    file = fileBase64
+                )
+
+                android.util.Log.d("AuthRepository", "=== SENDING FILE TO 1C ===")
+                android.util.Log.d("AuthRepository", "Order name: $orderName")
+                android.util.Log.d("AuthRepository", "File size (base64): ${fileBase64.length} characters")
+                android.util.Log.d("AuthRepository", "Request body: ${request.copy(file = "[FILE_DATA]")}") // Не логируем сам файл
+
+                val response = authApiService.setFile(request)
+
+                android.util.Log.d("AuthRepository", "Set file response code: ${response.code()}")
+                
+                if (response.isSuccessful) {
+                    android.util.Log.d("AuthRepository", "File sent successfully")
+                    Result.success(Unit)
+                } else {
+                    val errorBody = response.errorBody()?.string() ?: "Unknown error"
+                    android.util.Log.e("AuthRepository", "HTTP Error ${response.code()}: $errorBody")
+                    
+                    // При ошибке сохраняем запрос для повторной попытки
+                    android.util.Log.d("AuthRepository", "Ошибка отправки, сохраняем запрос для повторной попытки")
+                    pendingRequestRepository.addPendingRequest(
+                        type = PendingRequestType.SET_FILE,
+                        orderNames = "$orderName:$fileBase64"
+                    )
+                    
+                    Result.failure(Exception("Ошибка отправки файла: ${response.code()}"))
+                }
+            } catch (exception: Exception) {
+                android.util.Log.e("AuthRepository", "Ошибка отправки файла", exception)
+                
+                // При любой ошибке сохраняем запрос для повторной попытки
+                android.util.Log.d("AuthRepository", "Исключение при отправке, сохраняем запрос для повторной попытки")
+                try {
+                    pendingRequestRepository.addPendingRequest(
+                        type = PendingRequestType.SET_FILE,
+                        orderNames = "$orderName:$fileBase64"
+                    )
+                } catch (e: Exception) {
+                    android.util.Log.e("AuthRepository", "Ошибка сохранения запроса в офлайн", e)
+                }
+                
+                Result.failure(exception)
+            }
+        }
+    }
+
+    override suspend fun getServiceList(): Result<List<String>> {
+        return withContext(Dispatchers.IO) {
+            try {
+                // Проверяем авторизацию
+                val isLoggedIn = prefs.getBoolean("is_logged_in", false)
+                if (!isLoggedIn) {
+                    return@withContext Result.failure(Exception("Водитель не авторизован"))
+                }
+
+                // Создаем запрос для получения списка услуг
+                val request = GetServiceListRequest(name = "getservicelist")
+
+                android.util.Log.d("AuthRepository", "=== GETTING SERVICE LIST ===")
+                android.util.Log.d("AuthRepository", "Request body: $request")
+
+                val response = authApiService.getServiceList(request)
+
+                android.util.Log.d("AuthRepository", "Service list response code: ${response.code()}")
+                
+                if (response.isSuccessful) {
+                    val responseBody = response.body()
+                    if (responseBody != null && responseBody.isNotEmpty()) {
+                        android.util.Log.d("AuthRepository", "Service list loaded successfully: ${responseBody.size} services")
+                        android.util.Log.d("AuthRepository", "Services: $responseBody")
+                        Result.success(responseBody)
+                    } else {
+                        android.util.Log.e("AuthRepository", "Service list is empty or null")
+                        Result.failure(Exception("Список услуг пуст"))
+                    }
+                } else {
+                    val errorBody = response.errorBody()?.string() ?: "Unknown error"
+                    android.util.Log.e("AuthRepository", "HTTP Error ${response.code()}: $errorBody")
+                    Result.failure(Exception("Ошибка загрузки списка услуг: ${response.code()}"))
+                }
+            } catch (exception: Exception) {
+                android.util.Log.e("AuthRepository", "Ошибка загрузки списка услуг", exception)
+                Result.failure(exception)
+            }
+        }
+    }
+
+    override suspend fun addService(
+        orderName: String,
+        serviceName: String,
+        floors: Int,
+        quantity: Int,
+        comment: String,
+        performers: String
+    ): Result<Unit> {
+        return withContext(Dispatchers.IO) {
+            try {
+                // Проверяем авторизацию
+                val isLoggedIn = prefs.getBoolean("is_logged_in", false)
+                if (!isLoggedIn) {
+                    return@withContext Result.failure(Exception("Водитель не авторизован"))
+                }
+
+                // Получаем текущую дату в формате dd.MM.yyyy
+                val currentDate = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault())
+                    .format(java.util.Date())
+                
+                // Получаем логин авторизованного водителя
+                val driverLogin = prefs.getString("driver_login", null) ?: "Неизвестный водитель"
+                
+                // Создаем запрос для добавления услуги
+                val request = AddServiceRequest(
+                    name = "addservice",
+                    ordername = orderName,
+                    servicename = serviceName,
+                    floors = floors,
+                    quantity = quantity,
+                    comment = comment,
+                    performers = performers,
+                    createdby = driverLogin,
+                    dt = currentDate
+                )
+
+                android.util.Log.d("AuthRepository", "=== ADDING SERVICE ===")
+                android.util.Log.d("AuthRepository", "Order name: $orderName")
+                android.util.Log.d("AuthRepository", "Service name: $serviceName")
+                android.util.Log.d("AuthRepository", "Floors: $floors")
+                android.util.Log.d("AuthRepository", "Quantity: $quantity")
+                android.util.Log.d("AuthRepository", "Comment: $comment")
+                android.util.Log.d("AuthRepository", "Performers: $performers")
+                android.util.Log.d("AuthRepository", "Created by: ${request.createdby}")
+                android.util.Log.d("AuthRepository", "Date: ${request.dt}")
+                android.util.Log.d("AuthRepository", "Request body: $request")
+                android.util.Log.d("AuthRepository", "Request JSON: {\"name\":\"${request.name}\",\"ordername\":\"${request.ordername}\",\"servicename\":\"${request.servicename}\",\"floors\":${request.floors},\"quantity\":${request.quantity},\"comment\":\"${request.comment}\",\"performers\":\"${request.performers}\",\"createdby\":\"${request.createdby}\",\"dt\":\"${request.dt}\"}")
+
+                val response = authApiService.addService(request)
+
+                android.util.Log.d("AuthRepository", "Add service response code: ${response.code()}")
+                
+                if (response.isSuccessful) {
+                    val responseBody = response.body()
+                    
+                    if (responseBody != null) {
+                        android.util.Log.d("AuthRepository", "Response result: ${responseBody.result}")
+                        android.util.Log.d("AuthRepository", "Response message: ${responseBody.message}")
+                        
+                        if (responseBody.result) {
+                            // Успешно записано
+                            android.util.Log.d("AuthRepository", "Service added successfully: ${responseBody.message}")
+                            Result.success(Unit)
+                        } else {
+                            // Сервер вернул result = false
+                            android.util.Log.e("AuthRepository", "Service not added: ${responseBody.message}")
+                            Result.failure(Exception(responseBody.message))
+                        }
+                    } else {
+                        android.util.Log.e("AuthRepository", "Response body is null")
+                        Result.failure(Exception("Пустой ответ от сервера"))
+                    }
+                } else {
+                    val errorBody = response.errorBody()?.string() ?: "Unknown error"
+                    android.util.Log.e("AuthRepository", "HTTP Error ${response.code()}: $errorBody")
+                    Result.failure(Exception("Ошибка добавления услуги: ${response.code()}"))
+                }
+            } catch (exception: Exception) {
+                android.util.Log.e("AuthRepository", "Ошибка добавления услуги", exception)
+                Result.failure(exception)
+            }
+        }
+    }
+
+    // Методы для работы с сохраненными учетными данными
+    override fun getSavedLogin(): String? {
+        return credentialsManager.getSavedLogin()
+    }
+
+    override fun getSavedPassword(): String? {
+        return credentialsManager.getSavedPassword()
+    }
+
+    override fun hasSavedCredentials(): Boolean {
+        return credentialsManager.hasSavedCredentials()
+    }
+
+    override fun clearSavedCredentials() {
+        credentialsManager.clearCredentials()
+    }
+    
+    /**
+     * Удаляет дубликаты услуг из массива serviceother.
+     * Дубликаты определяются по уникальной комбинации: servicename + floors + quantity + comment + performers
+     * Услуги с localId (добавленные локально) имеют приоритет над услугами от 1С
+     */
+    private fun deduplicateServiceOther(routes: List<com.example.oknavdom.domain.model.Route>): List<com.example.oknavdom.domain.model.Route> {
+        android.util.Log.d("AuthRepository", "deduplicateServiceOther: Processing ${routes.size} routes")
+        return routes.mapIndexed { routeIndex, route ->
+            android.util.Log.d("AuthRepository", "deduplicateServiceOther: Route $routeIndex, stops: ${route.stops.size}")
+            route.copy(
+                stops = route.stops.mapIndexed { stopIndex, stop ->
+                    android.util.Log.d("AuthRepository", "deduplicateServiceOther: Stop $stopIndex, orders: ${stop.orders.size}")
+                    // Создаем новый Stop явно, чтобы избежать проблем с null полями
+                    com.example.oknavdom.domain.model.Stop(
+                        id = stop.id,
+                        address = stop.address,
+                        deliveryTime = stop.deliveryTime,
+                        customerName = stop.customerName,
+                        contactPerson = stop.contactPerson,
+                        orders = stop.orders.mapIndexed { orderIndex, order ->
+                            android.util.Log.d("AuthRepository", "deduplicateServiceOther: Order $orderIndex (${order.id}), serviceother: ${order.serviceother?.size ?: 0}")
+                            if (order.serviceother.isNullOrEmpty()) {
+                                order
+                            } else {
+                                // Создаем уникальный ключ для каждой услуги
+                                data class ServiceKey(
+                                    val servicename: String,
+                                    val floors: Int,
+                                    val quantity: Int,
+                                    val comment: String,
+                                    val performers: String
+                                )
+                                
+                                // Группируем услуги по уникальному ключу
+                                val uniqueServices = order.serviceother
+                                    .groupBy { service ->
+                                        ServiceKey(
+                                            servicename = service.servicename,
+                                            floors = service.floors,
+                                            quantity = service.quantity,
+                                            comment = service.comment,
+                                            performers = service.performers
+                                        )
+                                    }
+                                    .mapValues { (_, services) ->
+                                        // Если есть услуга с localId (локальная), оставляем её
+                                        // Иначе берем первую услугу из группы
+                                        services.firstOrNull { it.localId != null } ?: services.first()
+                                    }
+                                    .values
+                                    .toList()
+                                
+                                val removedCount = order.serviceother.size - uniqueServices.size
+                                if (removedCount > 0) {
+                                    android.util.Log.d(
+                                        "AuthRepository",
+                                        "Удалено $removedCount дубликатов услуг из заказа ${order.id}"
+                                    )
+                                }
+                                
+                                // Создаем новый Order явно, чтобы избежать проблем с null полями
+                                com.example.oknavdom.domain.model.Order(
+                                    id = order.id,
+                                    customerName = order.customerName,
+                                    items = order.items,
+                                    deliveryTime = order.deliveryTime,
+                                    contactPerson = order.contactPerson,
+                                    specificationHtml = order.specificationHtml,
+                                    status = order.status,
+                                    deliveryend = order.deliveryend,
+                                    comment = order.comment,
+                                    commenvozvrat = order.commenvozvrat,
+                                    photoSent = order.photoSent,
+                                    service = order.service,
+                                    serviceother = uniqueServices
+                                )
+                            }
+                        },
+                        countorders = stop.countorders,
+                        enddelivery = stop.enddelivery
+                    )
+                }
+            )
         }
     }
 }

@@ -2,6 +2,7 @@ package com.example.oknavdom.ui.screen.auth
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.oknavdom.domain.repository.AuthRepository
 import com.example.oknavdom.domain.usecase.LoginUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,11 +13,30 @@ import javax.inject.Inject
 
 @HiltViewModel
 class AuthViewModel @Inject constructor(
-    private val loginUseCase: LoginUseCase
+    private val loginUseCase: LoginUseCase,
+    private val authRepository: AuthRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AuthUiState())
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
+
+    init {
+        // Загружаем сохраненные учетные данные при инициализации
+        loadSavedCredentials()
+    }
+
+    private fun loadSavedCredentials() {
+        val savedLogin = authRepository.getSavedLogin()
+        val savedPassword = authRepository.getSavedPassword()
+        
+        if (!savedLogin.isNullOrBlank() && !savedPassword.isNullOrBlank()) {
+            android.util.Log.d("AuthViewModel", "Найдены сохраненные учетные данные, автозаполнение полей")
+            _uiState.value = _uiState.value.copy(
+                phoneOrEmail = savedLogin,
+                password = savedPassword
+            )
+        }
+    }
 
     fun onPhoneEmailChange(value: String) {
         _uiState.value = _uiState.value.copy(phoneOrEmail = value)

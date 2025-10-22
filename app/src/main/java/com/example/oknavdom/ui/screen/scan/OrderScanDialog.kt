@@ -1,3 +1,5 @@
+// ВРЕМЕННО ОТКЛЮЧЕНО: Сканирование ШК/QR кодов
+/*
 package com.example.oknavdom.ui.screen.scan
 
 import androidx.compose.foundation.background
@@ -199,3 +201,4 @@ private fun ScanItemCard(
         }
     }
 }
+*/

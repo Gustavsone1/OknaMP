@@ -4,7 +4,14 @@
 
     <!-- Permissions for QR Code Scanning -->
     <uses-permission android:name="android.permission.CAMERA" />
-    <uses-feature android:name="android.hardware.camera" android:required="true" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    
+    <!-- Queries для работы с камерой на Android 11+ -->
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+    </queries>
     
     <!-- Permissions for Network -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -37,6 +44,17 @@
             android:name=".ui.qr.QRScanActivity"
             android:exported="false"
             android:theme="@style/Theme.Oknavdom" />
+        
+        <!-- FileProvider для работы с фотографиями актов -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 
 </manifest>

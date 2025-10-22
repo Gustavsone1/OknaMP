@@ -2,14 +2,44 @@ package com.example.oknavdom.data.remote
 
 import com.example.oknavdom.domain.model.LoginRequest
 import com.example.oknavdom.domain.model.LoginResponse
+import com.example.oknavdom.domain.model.SpecificationRequest
+import com.example.oknavdom.domain.model.EndDeliveryRequest
+import com.example.oknavdom.domain.model.EndDeliveryBackRequest
+import com.example.oknavdom.domain.model.SetFileRequest
+import com.example.oknavdom.domain.model.UpdateOrderStatusRequest
+import com.example.oknavdom.domain.model.GetServiceListRequest
+import com.example.oknavdom.domain.model.AddServiceRequest
+import com.example.oknavdom.domain.model.AddServiceResponse
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.POST
+import okhttp3.ResponseBody
 
 interface AuthApiService {
     
     @POST("c0d021dc-977e-11f0-bc07-00155d163503.php?component=K72f4ac67-d1cb-413b-8e0f-7827e3211877")
     suspend fun login(@Body request: LoginRequest): Response<LoginResponse>
+    
+    @POST("c0d021dc-977e-11f0-bc07-00155d163503.php?component=K72f4ac67-d1cb-413b-8e0f-7827e3211877")
+    suspend fun getSpecification(@Body request: SpecificationRequest): Response<ResponseBody>
+    
+    @POST("c0d021dc-977e-11f0-bc07-00155d163503.php?component=K72f4ac67-d1cb-413b-8e0f-7827e3211877")
+    suspend fun endDelivery(@Body request: EndDeliveryRequest): Response<ResponseBody>
+    
+    @POST("c0d021dc-977e-11f0-bc07-00155d163503.php?component=K72f4ac67-d1cb-413b-8e0f-7827e3211877")
+    suspend fun updateOrderStatus(@Body request: UpdateOrderStatusRequest): Response<ResponseBody>
+    
+    @POST("c0d021dc-977e-11f0-bc07-00155d163503.php?component=K72f4ac67-d1cb-413b-8e0f-7827e3211877")
+    suspend fun endDeliveryBack(@Body request: EndDeliveryBackRequest): Response<ResponseBody>
+    
+    @POST("c0d021dc-977e-11f0-bc07-00155d163503.php?component=K72f4ac67-d1cb-413b-8e0f-7827e3211877")
+    suspend fun setFile(@Body request: SetFileRequest): Response<ResponseBody>
+    
+    @POST("c0d021dc-977e-11f0-bc07-00155d163503.php?component=K72f4ac67-d1cb-413b-8e0f-7827e3211877")
+    suspend fun getServiceList(@Body request: GetServiceListRequest): Response<List<String>>
+    
+    @POST("c0d021dc-977e-11f0-bc07-00155d163503.php?component=K72f4ac67-d1cb-413b-8e0f-7827e3211877")
+    suspend fun addService(@Body request: AddServiceRequest): Response<AddServiceResponse>
     
     @POST("auth/logout")
     suspend fun logout(): Response<Unit>

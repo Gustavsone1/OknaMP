@@ -1,15 +1,23 @@
 package com.example.oknavdom.di
 
+import android.content.Context
+import com.example.oknavdom.data.local.AppDatabase
+import com.example.oknavdom.data.network.NetworkUtils
 import com.example.oknavdom.data.remote.ApiConfig
 import com.example.oknavdom.data.remote.AuthApiService
 import com.example.oknavdom.data.repository.AuthRepositoryImpl
+import com.example.oknavdom.data.repository.PendingRequestRepositoryImpl
 import com.example.oknavdom.data.repository.RouteRepositoryImpl
+import com.example.oknavdom.data.sync.SyncManager
+import com.example.oknavdom.data.sync.PendingRequestSyncService
 import com.example.oknavdom.domain.repository.AuthRepository
+import com.example.oknavdom.domain.repository.PendingRequestRepository
 import com.example.oknavdom.domain.repository.RouteRepository
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -33,6 +41,12 @@ abstract class AppModule {
     abstract fun bindRouteRepository(
         routeRepositoryImpl: RouteRepositoryImpl
     ): RouteRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindPendingRequestRepository(
+        pendingRequestRepositoryImpl: PendingRequestRepositoryImpl
+    ): PendingRequestRepository
 
     companion object {
         
@@ -65,6 +79,39 @@ abstract class AppModule {
         @Singleton
         fun provideAuthApiService(retrofit: Retrofit): AuthApiService {
             return retrofit.create(AuthApiService::class.java)
+        }
+
+        @Provides
+        @Singleton
+        fun provideAppDatabase(@ApplicationContext context: Context): AppDatabase {
+            return AppDatabase.getDatabase(context)
+        }
+
+        @Provides
+        @Singleton
+        fun provideNetworkUtils(@ApplicationContext context: Context): NetworkUtils {
+            return NetworkUtils(context)
+        }
+
+        @Provides
+        @Singleton
+        fun providePendingRequestSyncService(
+            pendingRequestRepository: PendingRequestRepository,
+            authApiService: AuthApiService,
+            networkUtils: NetworkUtils
+        ): PendingRequestSyncService {
+            return PendingRequestSyncService(pendingRequestRepository, authApiService, networkUtils)
+        }
+
+        @Provides
+        @Singleton
+        fun provideSyncManager(
+            @ApplicationContext context: Context,
+            networkUtils: NetworkUtils,
+            pendingRequestRepository: PendingRequestRepository,
+            pendingRequestSyncService: PendingRequestSyncService
+        ): SyncManager {
+            return SyncManager(context, networkUtils, pendingRequestRepository, pendingRequestSyncService)
         }
     }
 }

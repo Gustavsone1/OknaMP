@@ -8,6 +8,9 @@ import com.example.oknavdom.domain.model.Order
 import com.example.oknavdom.domain.model.OrderStatus
 import com.example.oknavdom.domain.model.ContactPerson
 import com.example.oknavdom.domain.usecase.GetRoutesUseCase
+import com.example.oknavdom.domain.repository.AuthRepository
+import com.example.oknavdom.data.sync.SyncManager
+import com.example.oknavdom.data.network.NetworkUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,11 +20,40 @@ import javax.inject.Inject
 
 @HiltViewModel
 class RoutesViewModel @Inject constructor(
-    private val getRoutesUseCase: GetRoutesUseCase
+    private val getRoutesUseCase: GetRoutesUseCase,
+    private val authRepository: AuthRepository,
+    private val syncManager: SyncManager,
+    private val networkUtils: NetworkUtils
 ) : ViewModel() {
     
     private val _uiState = MutableStateFlow(RoutesUiState())
     val uiState: StateFlow<RoutesUiState> = _uiState.asStateFlow()
+    
+    init {
+        // Инициализируем синхронизацию
+        syncManager.initialize()
+        
+        // Мониторим состояние сети
+        viewModelScope.launch {
+            networkUtils.getNetworkStateFlow().collect { isConnected ->
+                _uiState.value = _uiState.value.copy(isOnline = isConnected)
+                
+                if (isConnected) {
+                    // При появлении интернета запускаем синхронизацию
+                    syncManager.triggerImmediateSync()
+                }
+            }
+        }
+        
+        // Мониторим количество отложенных запросов
+        viewModelScope.launch {
+            while (true) {
+                val pendingCount = syncManager.getPendingRequestsCount()
+                _uiState.value = _uiState.value.copy(pendingSyncCount = pendingCount)
+                kotlinx.coroutines.delay(5000) // Проверяем каждые 5 секунд
+            }
+        }
+    }
     
     fun loadRoutesForDate(date: String) {
         viewModelScope.launch {
@@ -92,6 +124,33 @@ class RoutesViewModel @Inject constructor(
             animatingOrderId = orderId,
             preventScroll = true
         )
+        
+        // Отправляем статус завершения доставки в 1С
+        viewModelScope.launch {
+            try {
+                android.util.Log.d("RoutesViewModel", "Отправка статуса завершения доставки в 1С: $orderId")
+                authRepository.endDelivery(orderId)
+                    .onSuccess {
+                        android.util.Log.d("RoutesViewModel", "Статус завершения доставки успешно отправлен в 1С")
+                    }
+                    .onFailure { exception ->
+                        android.util.Log.e("RoutesViewModel", "Ошибка отправки статуса завершения доставки в 1С", exception)
+                        // Не прерываем процесс, просто логируем ошибку
+                    }
+                
+                // Также отправляем обновление статуса заказа
+                val status1C = convertOrderStatusTo1C(OrderStatus.DELIVERED)
+                authRepository.updateOrderStatus(orderId, status1C)
+                    .onSuccess {
+                        android.util.Log.d("RoutesViewModel", "Статус заказа успешно обновлен в 1С: $status1C")
+                    }
+                    .onFailure { exception ->
+                        android.util.Log.e("RoutesViewModel", "Ошибка обновления статуса заказа в 1С", exception)
+                    }
+            } catch (exception: Exception) {
+                android.util.Log.e("RoutesViewModel", "Ошибка при отправке статуса в 1С", exception)
+            }
+        }
         
         // Через 500ms (после завершения анимации) перемещаем заказ вниз
         viewModelScope.launch {
@@ -224,6 +283,29 @@ class RoutesViewModel @Inject constructor(
             preventScroll = true
         )
         
+        // Отправляем статус завершения доставки в 1С
+        viewModelScope.launch {
+            try {
+                // Получаем номера заказов для остановки
+                val stopWithInfo = updatedStops.find { it.stop.id == stopId }
+                val orderNames = stopWithInfo?.orders?.map { it.order.id }?.joinToString(",") ?: ""
+                
+                if (orderNames.isNotEmpty()) {
+                    android.util.Log.d("RoutesViewModel", "Отправка статуса завершения доставки в 1С: $orderNames")
+                    authRepository.endDelivery(orderNames)
+                        .onSuccess {
+                            android.util.Log.d("RoutesViewModel", "Статус успешно отправлен в 1С")
+                        }
+                        .onFailure { exception ->
+                            android.util.Log.e("RoutesViewModel", "Ошибка отправки статуса в 1С", exception)
+                            // Не прерываем процесс, просто логируем ошибку
+                        }
+                }
+            } catch (exception: Exception) {
+                android.util.Log.e("RoutesViewModel", "Ошибка при отправке статуса в 1С", exception)
+            }
+        }
+        
         // Через 500ms (после завершения анимации) перемещаем остановку вниз
         viewModelScope.launch {
             kotlinx.coroutines.delay(500)
@@ -247,19 +329,25 @@ class RoutesViewModel @Inject constructor(
             )
         }
     }
-    
+
     fun cancelStopStatus(stopId: String) {
         val currentState = _uiState.value
         
-        // Находим остановку и сбрасываем статус всех заказов на PENDING
+        // Сначала запускаем анимацию
+        _uiState.value = currentState.copy(
+            animatingStopId = stopId,
+            preventScroll = true
+        )
+        
+        // Находим остановку и возвращаем статус PENDING всем заказам
         val updatedStops = currentState.sortedStops.map { stopWithInfo ->
             if (stopWithInfo.stop.id == stopId) {
                 val updatedOrders = stopWithInfo.orders.map { orderWithInfo ->
-                    // Сбрасываем все заказы на PENDING, независимо от текущего статуса
+                    // Возвращаем статус PENDING всем заказам на остановке
                     orderWithInfo.copy(status = OrderStatus.PENDING)
                 }
                 
-                // Статус остановки становится PENDING после отмены
+                // Статус остановки PENDING после отмены
                 stopWithInfo.copy(orders = updatedOrders, status = OrderStatus.PENDING)
             } else {
                 stopWithInfo
@@ -269,25 +357,114 @@ class RoutesViewModel @Inject constructor(
         val allOrders = updatedStops.flatMap { it.orders }
         val updatedStatistics = calculateOrderStatistics(allOrders)
         
-        // Сортируем: сначала активные остановки (не доставленные), потом доставленные
-        val sortedStops = updatedStops.sortedWith(
-            compareBy<StopWithInfo> { stopWithInfo ->
-                when (stopWithInfo.status) {
-                    OrderStatus.DELIVERED -> 1  // Доставленные в конец
-                    else -> 0                   // Активные в начало
-                }
-            }.thenBy { it.stopPosition } // Сортируем по позиции в маршруте
-        )
-        
-        val sortedAllOrders = sortedStops.flatMap { it.orders }
-        
         _uiState.value = currentState.copy(
-            sortedStops = sortedStops,
-            sortedOrders = sortedAllOrders,
-            orderStatistics = updatedStatistics
+            sortedStops = updatedStops,
+            sortedOrders = allOrders,
+            orderStatistics = updatedStatistics,
+            animatingStopId = stopId,
+            preventScroll = true
         )
+        
+        // Отправляем запрос отмены статуса доставки в 1С
+        viewModelScope.launch {
+            try {
+                // Получаем номера заказов для остановки
+                val stopWithInfo = updatedStops.find { it.stop.id == stopId }
+                val orderNames = stopWithInfo?.orders?.map { it.order.id }?.joinToString(",") ?: ""
+                
+                if (orderNames.isNotEmpty()) {
+                    android.util.Log.d("RoutesViewModel", "Отправка запроса отмены статуса доставки в 1С: $orderNames")
+                    
+                    // Отправляем запрос отмены для каждого заказа отдельно
+                    stopWithInfo?.orders?.forEach { orderWithInfo ->
+                        authRepository.endDeliveryBack(orderWithInfo.order.id)
+                            .onSuccess {
+                                android.util.Log.d("RoutesViewModel", "Статус отмены успешно отправлен в 1С для заказа: ${orderWithInfo.order.id}")
+                            }
+                            .onFailure { exception ->
+                                android.util.Log.e("RoutesViewModel", "Ошибка отправки отмены статуса в 1С для заказа: ${orderWithInfo.order.id}", exception)
+                                // Не прерываем процесс, просто логируем ошибку
+                            }
+                    }
+                }
+            } catch (exception: Exception) {
+                android.util.Log.e("RoutesViewModel", "Ошибка при отправке отмены статуса в 1С", exception)
+            }
+        }
+        
+        // Через 500ms (после завершения анимации) перемещаем остановку вверх
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(500)
+            
+            val finalSortedStops = updatedStops.sortedWith(
+                compareBy<StopWithInfo> { stopWithInfo ->
+                    when (stopWithInfo.status) {
+                        OrderStatus.DELIVERED -> 1  // Доставленные в конец
+                        else -> 0                   // Активные в начало
+                    }
+                }.thenBy { it.stopPosition } // Сортируем по позиции в маршруте
+            )
+            
+            val finalAllOrders = finalSortedStops.flatMap { it.orders }
+            
+            _uiState.value = _uiState.value.copy(
+                sortedStops = finalSortedStops,
+                sortedOrders = finalAllOrders,
+                animatingStopId = null,
+                preventScroll = false
+            )
+        }
     }
 
+    fun sendActPhoto(orderId: String, fileBase64: String) {
+        viewModelScope.launch {
+            try {
+                android.util.Log.d("RoutesViewModel", "Отправка фото акта в 1С для заказа: $orderId")
+                authRepository.setFile(orderId, fileBase64)
+                    .onSuccess {
+                        android.util.Log.d("RoutesViewModel", "Фото акта успешно отправлено в 1С")
+                        
+                        // Отмечаем заказ как отправленный
+                        markOrderPhotoAsSent(orderId)
+                    }
+                    .onFailure { exception ->
+                        android.util.Log.e("RoutesViewModel", "Ошибка отправки фото акта в 1С", exception)
+                    }
+            } catch (exception: Exception) {
+                android.util.Log.e("RoutesViewModel", "Ошибка при отправке фото акта в 1С", exception)
+            }
+        }
+    }
+    
+    private fun markOrderPhotoAsSent(orderId: String) {
+        val currentState = _uiState.value
+        val updatedStops = currentState.sortedStops.map { stopWithInfo ->
+            val updatedOrders = stopWithInfo.orders.map { orderWithInfo ->
+                if (orderWithInfo.order.id == orderId) {
+                    val updatedOrder = orderWithInfo.order.copy(photoSent = true)
+                    orderWithInfo.copy(order = updatedOrder)
+                } else {
+                    orderWithInfo
+                }
+            }
+            stopWithInfo.copy(orders = updatedOrders)
+        }
+        
+        val updatedAllOrders = currentState.sortedOrders.map { orderWithInfo ->
+            if (orderWithInfo.order.id == orderId) {
+                val updatedOrder = orderWithInfo.order.copy(photoSent = true)
+                orderWithInfo.copy(order = updatedOrder)
+            } else {
+                orderWithInfo
+            }
+        }
+        
+        _uiState.value = currentState.copy(
+            sortedStops = updatedStops,
+            sortedOrders = updatedAllOrders
+        )
+    }
+    
     fun saveOrderStatus() {
         val currentState = _uiState.value
         val orderId = currentState.selectedOrderId
@@ -333,6 +510,24 @@ class RoutesViewModel @Inject constructor(
                 selectedStatus = null
             )
             
+            // Отправляем обновление статуса заказа в 1С
+            viewModelScope.launch {
+                try {
+                    val status1C = convertOrderStatusTo1C(status)
+                    android.util.Log.d("RoutesViewModel", "Отправка обновления статуса заказа в 1С: $orderId -> $status1C")
+                    authRepository.updateOrderStatus(orderId, status1C)
+                        .onSuccess {
+                            android.util.Log.d("RoutesViewModel", "Статус заказа успешно обновлен в 1С: $status1C")
+                        }
+                        .onFailure { exception ->
+                            android.util.Log.e("RoutesViewModel", "Ошибка обновления статуса заказа в 1С", exception)
+                            // Не прерываем процесс, просто логируем ошибку
+                        }
+                } catch (exception: Exception) {
+                    android.util.Log.e("RoutesViewModel", "Ошибка при отправке статуса заказа в 1С", exception)
+                }
+            }
+            
             // Через 500ms (после завершения анимации) перемещаем заказ вниз
             viewModelScope.launch {
                 kotlinx.coroutines.delay(500)
@@ -371,17 +566,24 @@ class RoutesViewModel @Inject constructor(
         routes.forEach { route ->
             route.stops.forEach { stop ->
                 val ordersWithInfo = stop.orders.mapIndexed { orderIndex, order ->
+                    // Конвертируем статус из 1С в внутренний OrderStatus
+                    val orderStatus = convert1CStatusToOrderStatus(
+                        order.status, 
+                        order.deliveryend
+                    )
+                    
                     OrderWithInfo(
                         order = order,
                         address = stop.address,
                         deliveryTime = stop.deliveryTime,
-                        status = OrderStatus.PENDING, // Все заказы начинают с "ожидает"
+                        status = orderStatus,
                         routePosition = stopPosition * 1000 + orderIndex // Присваиваем позицию в маршруте
                     )
                 }
                 
-                // Вычисляем статус остановки на основе заказов
+                // Вычисляем статус остановки на основе заказов и статуса остановки из 1С
                 val stopStatus = when {
+                    stop.enddelivery -> OrderStatus.DELIVERED // Если остановка помечена как завершенная в 1С
                     ordersWithInfo.all { it.status == OrderStatus.DELIVERED } -> OrderStatus.DELIVERED
                     ordersWithInfo.any { it.status in listOf(OrderStatus.CANCELLED, OrderStatus.POSTPONED, OrderStatus.CUSTOMER_ABSENT, OrderStatus.WRONG_ADDRESS) } -> OrderStatus.CANCELLED
                     ordersWithInfo.any { it.status == OrderStatus.IN_PROGRESS } -> OrderStatus.IN_PROGRESS
@@ -389,15 +591,20 @@ class RoutesViewModel @Inject constructor(
                 }
                 
                 // Создаем остановку с информацией о заказчике и контакте из первого заказа
-                val stopWithCustomerInfo = if (stop.orders.isNotEmpty()) {
+                val stopWithCustomerInfo =                 if (stop.orders.isNotEmpty()) {
+                    val firstOrder = stop.orders.first()
                     stop.copy(
-                        customerName = stop.orders.first().customerName,
-                        contactPerson = stop.orders.first().contactPerson
+                        customerName = firstOrder.customerName,
+                        contactPerson = firstOrder.contactPerson,
+                        countorders = stop.orders.size,
+                        enddelivery = stop.enddelivery
                     )
                 } else {
                     stop.copy(
-                        customerName = "Не указано",
-                        contactPerson = ContactPerson("Не указано", "Не указано")
+                        customerName = null,
+                        contactPerson = null,
+                        countorders = 0,
+                        enddelivery = stop.enddelivery
                     )
                 }
                 
@@ -428,6 +635,146 @@ class RoutesViewModel @Inject constructor(
             otherStatusOrders = otherStatusOrders
         )
     }
+    
+    suspend fun getSpecification(orderName: String): Result<String> {
+        return authRepository.getSpecification(orderName)
+    }
+    
+    /**
+     * Загружает список доступных услуг
+     */
+    fun loadServiceList(callback: (Result<List<String>>) -> Unit) {
+        viewModelScope.launch {
+            try {
+                android.util.Log.d("RoutesViewModel", "Загрузка списка услуг")
+                val result = authRepository.getServiceList()
+                callback(result)
+            } catch (exception: Exception) {
+                android.util.Log.e("RoutesViewModel", "Ошибка загрузки списка услуг", exception)
+                callback(Result.failure(exception))
+            }
+        }
+    }
+    
+    /**
+     * Добавляет услугу к заказу
+     */
+    fun addService(
+        orderName: String,
+        serviceName: String,
+        floors: Int,
+        quantity: Int,
+        comment: String,
+        performers: String,
+        callback: (Result<Unit>) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                android.util.Log.d("RoutesViewModel", "Добавление услуги к заказу: $orderName")
+                val result = authRepository.addService(
+                    orderName = orderName,
+                    serviceName = serviceName,
+                    floors = floors,
+                    quantity = quantity,
+                    comment = comment,
+                    performers = performers
+                )
+                
+                // Если услуга успешно добавлена, обновляем локальное состояние
+                result.onSuccess {
+                    android.util.Log.d("RoutesViewModel", "Услуга успешно добавлена, обновляем UI")
+                    addServiceToLocalState(orderName, serviceName, floors, quantity, comment, performers)
+                }
+                
+                callback(result)
+            } catch (exception: Exception) {
+                android.util.Log.e("RoutesViewModel", "Ошибка добавления услуги", exception)
+                callback(Result.failure(exception))
+            }
+        }
+    }
+    
+    /**
+     * Добавляет услугу в локальное состояние заказа для немедленного отображения
+     */
+    private fun addServiceToLocalState(
+        orderName: String,
+        serviceName: String,
+        floors: Int,
+        quantity: Int,
+        comment: String,
+        performers: String
+    ) {
+        val currentState = _uiState.value
+        
+        // Создаем новую услугу с локальным ID (timestamp)
+        val newService = com.example.oknavdom.domain.model.ServiceOther(
+            servicename = serviceName,
+            floors = floors,
+            quantity = quantity,
+            comment = comment,
+            performers = performers,
+            localId = System.currentTimeMillis().toString()
+        )
+        
+        // Обновляем остановки
+        val updatedStops = currentState.sortedStops.map { stopWithInfo ->
+            val updatedOrders = stopWithInfo.orders.map { orderWithInfo ->
+                if (orderWithInfo.order.id == orderName) {
+                    val currentServiceOther = orderWithInfo.order.serviceother ?: emptyList()
+                    val updatedServiceOther = currentServiceOther + newService
+                    val updatedOrder = orderWithInfo.order.copy(serviceother = updatedServiceOther)
+                    orderWithInfo.copy(order = updatedOrder)
+                } else {
+                    orderWithInfo
+                }
+            }
+            stopWithInfo.copy(orders = updatedOrders)
+        }
+        
+        // Обновляем sortedOrders для обратной совместимости
+        val updatedSortedOrders = updatedStops.flatMap { it.orders }
+        
+        // Обновляем состояние
+        _uiState.value = currentState.copy(
+            sortedStops = updatedStops,
+            sortedOrders = updatedSortedOrders
+        )
+        
+        android.util.Log.d("RoutesViewModel", "Услуга добавлена в локальное состояние заказа $orderName")
+    }
+    
+    /**
+     * Конвертирует статус заказа из 1С в внутренний OrderStatus
+     */
+    private fun convert1CStatusToOrderStatus(status1C: String, deliveryend: Boolean): OrderStatus {
+        return when {
+            deliveryend -> OrderStatus.DELIVERED // Если заказ помечен как завершенный
+            status1C.equals("Новый", ignoreCase = true) -> OrderStatus.PENDING
+            status1C.equals("В работе", ignoreCase = true) -> OrderStatus.IN_PROGRESS
+            status1C.equals("Доставлен", ignoreCase = true) -> OrderStatus.DELIVERED
+            status1C.equals("Отменен", ignoreCase = true) -> OrderStatus.CANCELLED
+            status1C.equals("Перенос", ignoreCase = true) -> OrderStatus.POSTPONED
+            status1C.equals("Клиент отсутствовал", ignoreCase = true) -> OrderStatus.CUSTOMER_ABSENT
+            status1C.equals("Неверный адрес", ignoreCase = true) -> OrderStatus.WRONG_ADDRESS
+            else -> OrderStatus.PENDING // По умолчанию
+        }
+    }
+    
+    /**
+     * Конвертирует внутренний OrderStatus в статус 1С
+     */
+    private fun convertOrderStatusTo1C(orderStatus: OrderStatus): String {
+        return when (orderStatus) {
+            OrderStatus.PENDING -> "Новый"
+            OrderStatus.IN_PROGRESS -> "В работе"
+            OrderStatus.DELIVERED -> "Доставлен"
+            OrderStatus.CANCELLED -> "Отменен"
+            OrderStatus.POSTPONED -> "Перенос"
+            OrderStatus.CUSTOMER_ABSENT -> "Клиент отсутствовал"
+            OrderStatus.WRONG_ADDRESS -> "Неверный адрес"
+        }
+    }
 }
 
 data class RoutesUiState(
@@ -444,7 +791,9 @@ data class RoutesUiState(
     val preventScroll: Boolean = false,
     val showOrderItemsDialog: Boolean = false,
     val orderStatistics: OrderStatistics = OrderStatistics(),
-    val selectedOrderForItems: Order? = null
+    val selectedOrderForItems: Order? = null,
+    val isOnline: Boolean = true, // Состояние интернета
+    val pendingSyncCount: Int = 0 // Количество отложенных запросов
 )
 
 data class OrderStatistics(

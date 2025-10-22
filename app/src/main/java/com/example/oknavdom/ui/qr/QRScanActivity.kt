@@ -1,3 +1,5 @@
+// ВРЕМЕННО ОТКЛЮЧЕНО: Сканирование ШК/QR кодов
+/*
 package com.example.oknavdom.ui.qr
 
 import android.Manifest
@@ -81,4 +83,5 @@ class QRScanActivity : ComponentActivity() {
         qrScanLauncher.launch(options)
     }
 }
+*/
 
