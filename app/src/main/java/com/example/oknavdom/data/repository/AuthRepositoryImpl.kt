@@ -749,24 +749,24 @@ class AuthRepositoryImpl @Inject constructor(
                         if (responseBody.result) {
                             // Успешно записано
                             android.util.Log.d("AuthRepository", "Service added successfully: ${responseBody.message}")
-                            Result.success(Unit)
+                            return@withContext Result.success(Unit)
                         } else {
                             // Сервер вернул result = false
                             android.util.Log.e("AuthRepository", "Service not added: ${responseBody.message}")
-                            Result.failure(Exception(responseBody.message))
+                            return@withContext Result.failure(Exception(responseBody.message))
                         }
                     } else {
                         android.util.Log.e("AuthRepository", "Response body is null")
-                        Result.failure(Exception("Пустой ответ от сервера"))
+                        return@withContext Result.failure(Exception("Пустой ответ от сервера"))
                     }
                 } else {
                     val errorBody = response.errorBody()?.string() ?: "Unknown error"
                     android.util.Log.e("AuthRepository", "HTTP Error ${response.code()}: $errorBody")
-                    Result.failure(Exception("Ошибка добавления услуги: ${response.code()}"))
+                    return@withContext Result.failure(Exception("Ошибка добавления услуги: ${response.code()}"))
                 }
             } catch (exception: Exception) {
                 android.util.Log.e("AuthRepository", "Ошибка добавления услуги", exception)
-                Result.failure(exception)
+                return@withContext Result.failure(exception)
             }
         }
     }
@@ -816,24 +816,24 @@ class AuthRepositoryImpl @Inject constructor(
                         if (responseBody.result) {
                             // Успешно удалено
                             android.util.Log.d("AuthRepository", "Service deleted successfully: ${responseBody.message}")
-                            Result.success(Unit)
+                            return@withContext Result.success(Unit)
                         } else {
                             // Сервер вернул result = false
                             android.util.Log.e("AuthRepository", "Service not deleted: ${responseBody.message}")
-                            Result.failure(Exception(responseBody.message))
+                            return@withContext Result.failure(Exception(responseBody.message))
                         }
                     } else {
                         android.util.Log.e("AuthRepository", "Response body is null")
-                        Result.failure(Exception("Пустой ответ от сервера"))
+                        return@withContext Result.failure(Exception("Пустой ответ от сервера"))
                     }
                 } else {
                     val errorBody = response.errorBody()?.string() ?: "Unknown error"
                     android.util.Log.e("AuthRepository", "HTTP Error ${response.code()}: $errorBody")
-                    Result.failure(Exception("Ошибка удаления услуги: ${response.code()}"))
+                    return@withContext Result.failure(Exception("Ошибка удаления услуги: ${response.code()}"))
                 }
             } catch (exception: Exception) {
                 android.util.Log.e("AuthRepository", "Ошибка удаления услуги", exception)
-                Result.failure(exception)
+                return@withContext Result.failure(exception)
             }
         }
     }
