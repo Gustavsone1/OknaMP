@@ -5,14 +5,18 @@ import com.example.oknavdom.data.local.AppDatabase
 import com.example.oknavdom.data.network.NetworkUtils
 import com.example.oknavdom.data.remote.ApiConfig
 import com.example.oknavdom.data.remote.AuthApiService
+import com.example.oknavdom.data.remote.ContactPersonTypeAdapter
 import com.example.oknavdom.data.repository.AuthRepositoryImpl
 import com.example.oknavdom.data.repository.PendingRequestRepositoryImpl
 import com.example.oknavdom.data.repository.RouteRepositoryImpl
 import com.example.oknavdom.data.sync.SyncManager
 import com.example.oknavdom.data.sync.PendingRequestSyncService
+import com.example.oknavdom.domain.model.ContactPerson
 import com.example.oknavdom.domain.repository.AuthRepository
 import com.example.oknavdom.domain.repository.PendingRequestRepository
 import com.example.oknavdom.domain.repository.RouteRepository
+import com.google.gson.Gson
+import com.google.gson.GsonBuilder
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -52,6 +56,14 @@ abstract class AppModule {
         
         @Provides
         @Singleton
+        fun provideGson(): Gson {
+            return GsonBuilder()
+                .registerTypeAdapter(ContactPerson::class.java, ContactPersonTypeAdapter())
+                .create()
+        }
+        
+        @Provides
+        @Singleton
         fun provideOkHttpClient(): OkHttpClient {
             val loggingInterceptor = HttpLoggingInterceptor().apply {
                 level = HttpLoggingInterceptor.Level.BODY
@@ -67,11 +79,11 @@ abstract class AppModule {
 
         @Provides
         @Singleton
-        fun provideRetrofit(okHttpClient: OkHttpClient): Retrofit {
+        fun provideRetrofit(okHttpClient: OkHttpClient, gson: Gson): Retrofit {
             return Retrofit.Builder()
                 .baseUrl(ApiConfig.BASE_URL)
                 .client(okHttpClient)
-                .addConverterFactory(GsonConverterFactory.create())
+                .addConverterFactory(GsonConverterFactory.create(gson))
                 .build()
         }
 
