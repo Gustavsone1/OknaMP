@@ -724,6 +724,7 @@ class AuthRepositoryImpl @Inject constructor(
                 )
 
                 android.util.Log.d("AuthRepository", "=== ADDING SERVICE ===")
+                android.util.Log.d("AuthRepository", "API URL: https://vdomokna.com/logistic/c0d021dc-977e-11f0-bc07-00155d163503.php?component=K72f4ac67-d1cb-413b-8e0f-7827e3211877")
                 android.util.Log.d("AuthRepository", "Order name: $orderName")
                 android.util.Log.d("AuthRepository", "Service name: $serviceName")
                 android.util.Log.d("AuthRepository", "Floors: $floors")
@@ -738,9 +739,17 @@ class AuthRepositoryImpl @Inject constructor(
                 val response = authApiService.addService(request)
 
                 android.util.Log.d("AuthRepository", "Add service response code: ${response.code()}")
+                android.util.Log.d("AuthRepository", "Response headers: ${response.headers()}")
+                
+                // Логируем сырой JSON ответ
+                val rawResponse = response.raw().toString()
+                android.util.Log.d("AuthRepository", "Raw response: $rawResponse")
                 
                 if (response.isSuccessful) {
                     val responseBody = response.body()
+                    
+                    // Логируем полное тело ответа в JSON формате
+                    android.util.Log.d("AuthRepository", "Response body (raw): ${responseBody.toString()}")
                     
                     if (responseBody != null) {
                         android.util.Log.d("AuthRepository", "Response result: ${responseBody.result}")
@@ -796,6 +805,7 @@ class AuthRepositoryImpl @Inject constructor(
                 )
 
                 android.util.Log.d("AuthRepository", "=== DELETING SERVICE ===")
+                android.util.Log.d("AuthRepository", "API URL: https://vdomokna.com/logistic/c0d021dc-977e-11f0-bc07-00155d163503.php?component=K72f4ac67-d1cb-413b-8e0f-7827e3211877")
                 android.util.Log.d("AuthRepository", "Order name: $orderName")
                 android.util.Log.d("AuthRepository", "Service name: $serviceName")
                 android.util.Log.d("AuthRepository", "Date: ${request.dt}")
@@ -805,9 +815,17 @@ class AuthRepositoryImpl @Inject constructor(
                 val response = authApiService.deleteService(request)
 
                 android.util.Log.d("AuthRepository", "Delete service response code: ${response.code()}")
+                android.util.Log.d("AuthRepository", "Response headers: ${response.headers()}")
+                
+                // Логируем сырой JSON ответ
+                val rawResponse = response.raw().toString()
+                android.util.Log.d("AuthRepository", "Raw response: $rawResponse")
                 
                 if (response.isSuccessful) {
                     val responseBody = response.body()
+                    
+                    // Логируем полное тело ответа в JSON формате
+                    android.util.Log.d("AuthRepository", "Response body (raw): ${responseBody.toString()}")
                     
                     if (responseBody != null) {
                         android.util.Log.d("AuthRepository", "Response result: ${responseBody.result}")
