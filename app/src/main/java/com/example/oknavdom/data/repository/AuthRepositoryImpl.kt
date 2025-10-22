@@ -270,8 +270,11 @@ class AuthRepositoryImpl @Inject constructor(
                         val deduplicatedRoutes = try {
                             deduplicateServiceOther(loginResponse.todayRoutes)
                         } catch (e: Exception) {
-                            android.util.Log.e("AuthRepository", "Ошибка в deduplicateServiceOther", e)
-                            throw e
+                            android.util.Log.e("AuthRepository", "Ошибка в deduplicateServiceOther: ${e.message}", e)
+                            android.util.Log.e("AuthRepository", "Stack trace: ${e.stackTraceToString()}")
+                            // Вместо краша возвращаем исходные маршруты без дедупликации
+                            android.util.Log.w("AuthRepository", "Продолжаем без дедупликации услуг")
+                            loginResponse.todayRoutes
                         }
                         
                         android.util.Log.d("AuthRepository", "Deduplication completed successfully")
@@ -791,82 +794,85 @@ class AuthRepositoryImpl @Inject constructor(
      */
     private fun deduplicateServiceOther(routes: List<com.example.oknavdom.domain.model.Route>): List<com.example.oknavdom.domain.model.Route> {
         android.util.Log.d("AuthRepository", "deduplicateServiceOther: Processing ${routes.size} routes")
+        
         return routes.mapIndexed { routeIndex, route ->
-            android.util.Log.d("AuthRepository", "deduplicateServiceOther: Route $routeIndex, stops: ${route.stops.size}")
-            route.copy(
-                stops = route.stops.mapIndexed { stopIndex, stop ->
-                    android.util.Log.d("AuthRepository", "deduplicateServiceOther: Stop $stopIndex, orders: ${stop.orders.size}")
-                    // Создаем новый Stop явно, чтобы избежать проблем с null полями
-                    com.example.oknavdom.domain.model.Stop(
-                        id = stop.id,
-                        address = stop.address,
-                        deliveryTime = stop.deliveryTime,
-                        customerName = stop.customerName,
-                        contactPerson = stop.contactPerson,
-                        orders = stop.orders.mapIndexed { orderIndex, order ->
-                            android.util.Log.d("AuthRepository", "deduplicateServiceOther: Order $orderIndex (${order.id}), serviceother: ${order.serviceother?.size ?: 0}")
-                            if (order.serviceother.isNullOrEmpty()) {
-                                order
-                            } else {
-                                // Создаем уникальный ключ для каждой услуги
-                                data class ServiceKey(
-                                    val servicename: String,
-                                    val floors: Int,
-                                    val quantity: Int,
-                                    val comment: String,
-                                    val performers: String
-                                )
+            try {
+                android.util.Log.d("AuthRepository", "deduplicateServiceOther: Route $routeIndex, stops: ${route.stops.size}")
+                
+                val updatedStops = route.stops.mapIndexed { stopIndex, stop ->
+                    try {
+                        android.util.Log.d("AuthRepository", "deduplicateServiceOther: Stop $stopIndex, orders: ${stop.orders.size}")
+                        
+                        val updatedOrders = stop.orders.mapIndexed { orderIndex, order ->
+                            try {
+                                android.util.Log.d("AuthRepository", "deduplicateServiceOther: Order $orderIndex (${order.id}), serviceother: ${order.serviceother?.size ?: 0}")
                                 
-                                // Группируем услуги по уникальному ключу
-                                val uniqueServices = order.serviceother
-                                    .groupBy { service ->
-                                        ServiceKey(
-                                            servicename = service.servicename,
-                                            floors = service.floors,
-                                            quantity = service.quantity,
-                                            comment = service.comment,
-                                            performers = service.performers
+                                if (order.serviceother.isNullOrEmpty()) {
+                                    // Если нет услуг, возвращаем заказ без изменений
+                                    order
+                                } else {
+                                    // Создаем уникальный ключ для каждой услуги
+                                    data class ServiceKey(
+                                        val servicename: String,
+                                        val floors: Int,
+                                        val quantity: Int,
+                                        val comment: String,
+                                        val performers: String
+                                    )
+                                    
+                                    // Группируем услуги по уникальному ключу
+                                    val uniqueServices = order.serviceother
+                                        .groupBy { service ->
+                                            ServiceKey(
+                                                servicename = service.servicename,
+                                                floors = service.floors,
+                                                quantity = service.quantity,
+                                                comment = service.comment,
+                                                performers = service.performers
+                                            )
+                                        }
+                                        .mapValues { (_, services) ->
+                                            // Если есть услуга с localId (локальная), оставляем её
+                                            // Иначе берем первую услугу из группы
+                                            services.firstOrNull { it.localId != null } ?: services.first()
+                                        }
+                                        .values
+                                        .toList()
+                                    
+                                    val removedCount = order.serviceother.size - uniqueServices.size
+                                    if (removedCount > 0) {
+                                        android.util.Log.d(
+                                            "AuthRepository",
+                                            "Удалено $removedCount дубликатов услуг из заказа ${order.id}"
                                         )
                                     }
-                                    .mapValues { (_, services) ->
-                                        // Если есть услуга с localId (локальная), оставляем её
-                                        // Иначе берем первую услугу из группы
-                                        services.firstOrNull { it.localId != null } ?: services.first()
-                                    }
-                                    .values
-                                    .toList()
-                                
-                                val removedCount = order.serviceother.size - uniqueServices.size
-                                if (removedCount > 0) {
-                                    android.util.Log.d(
-                                        "AuthRepository",
-                                        "Удалено $removedCount дубликатов услуг из заказа ${order.id}"
-                                    )
+                                    
+                                    // Используем copy() для безопасного обновления
+                                    order.copy(serviceother = uniqueServices)
                                 }
-                                
-                                // Создаем новый Order явно, чтобы избежать проблем с null полями
-                                com.example.oknavdom.domain.model.Order(
-                                    id = order.id,
-                                    customerName = order.customerName,
-                                    items = order.items,
-                                    deliveryTime = order.deliveryTime,
-                                    contactPerson = order.contactPerson,
-                                    specificationHtml = order.specificationHtml,
-                                    status = order.status,
-                                    deliveryend = order.deliveryend,
-                                    comment = order.comment,
-                                    commenvozvrat = order.commenvozvrat,
-                                    photoSent = order.photoSent,
-                                    service = order.service,
-                                    serviceother = uniqueServices
-                                )
+                            } catch (e: Exception) {
+                                android.util.Log.e("AuthRepository", "Ошибка обработки заказа $orderIndex: ${e.message}", e)
+                                // Возвращаем заказ без изменений
+                                order
                             }
-                        },
-                        countorders = stop.countorders,
-                        enddelivery = stop.enddelivery
-                    )
+                        }
+                        
+                        // Используем copy() для безопасного обновления остановки
+                        stop.copy(orders = updatedOrders)
+                    } catch (e: Exception) {
+                        android.util.Log.e("AuthRepository", "Ошибка обработки остановки $stopIndex: ${e.message}", e)
+                        // Возвращаем остановку без изменений
+                        stop
+                    }
                 }
-            )
+                
+                // Используем copy() для безопасного обновления маршрута
+                route.copy(stops = updatedStops)
+            } catch (e: Exception) {
+                android.util.Log.e("AuthRepository", "Ошибка обработки маршрута $routeIndex: ${e.message}", e)
+                // Возвращаем маршрут без изменений
+                route
+            }
         }
     }
 }
