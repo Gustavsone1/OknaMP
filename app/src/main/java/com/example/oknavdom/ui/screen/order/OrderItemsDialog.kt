@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import com.example.oknavdom.R
 import com.example.oknavdom.domain.model.Order
 import com.example.oknavdom.domain.model.OrderItem
+import android.util.Log
 
 @Composable
 fun OrderItemsDialog(
@@ -26,6 +27,9 @@ fun OrderItemsDialog(
     onDeleteService: (String, String) -> Unit = { _, _ -> } // orderName, serviceName
 ) {
     if (order == null) return
+    
+    // Отладочное логирование
+    Log.d("OrderItemsDialog", "Order ID: ${order.id}, startsWith 'Д': ${order.id.startsWith("Д")}, comment: '${order.comment}'")
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -377,7 +381,11 @@ private fun OrderItemCard(
             }
             
             // Комментарий к заказу (показывается только если номер заказа начинается с "Д")
+            // Отладочное логирование
+            Log.d("OrderItemCard", "Order ID: $orderId, startsWith 'Д': ${orderId.startsWith("Д")}, comment: '$orderComment', isNotBlank: ${orderComment.isNotBlank()}")
+            
             if (orderId.startsWith("Д") && orderComment.isNotBlank()) {
+                Log.d("OrderItemCard", "Showing comment for order: $orderId")
                 Spacer(modifier = Modifier.height(8.dp))
                 Card(
                     modifier = Modifier.fillMaxWidth(),
