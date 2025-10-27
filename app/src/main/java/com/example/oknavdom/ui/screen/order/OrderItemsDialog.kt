@@ -16,7 +16,6 @@ import androidx.compose.ui.graphics.Color
 import com.example.oknavdom.R
 import com.example.oknavdom.domain.model.Order
 import com.example.oknavdom.domain.model.OrderItem
-import android.util.Log
 
 @Composable
 fun OrderItemsDialog(
@@ -27,9 +26,6 @@ fun OrderItemsDialog(
     onDeleteService: (String, String) -> Unit = { _, _ -> } // orderName, serviceName
 ) {
     if (order == null) return
-    
-    // Отладочное логирование
-    Log.d("OrderItemsDialog", "Order ID: ${order.id}, startsWith 'Д': ${order.id.startsWith("Д")}, comment: '${order.comment}'")
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -112,6 +108,34 @@ fun OrderItemsDialog(
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
+
+                // Комментарий к заказу (показывается только если номер заказа начинается с "Д")
+                if (order.id.startsWith("Д") && order.comment.isNotBlank()) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp)
+                        ) {
+                            Text(
+                                text = "Комментарий к заказу:",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = order.comment,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
 
                 // Отображение оплаченных услуг (если есть)
                 if (!order.service.isNullOrEmpty()) {
@@ -282,11 +306,7 @@ fun OrderItemsDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(order.items) { item ->
-                        OrderItemCard(
-                            item = item,
-                            orderId = order.id,
-                            orderComment = order.comment
-                        )
+                        OrderItemCard(item = item)
                     }
                 }
 
@@ -342,9 +362,7 @@ fun OrderItemsDialog(
 
 @Composable
 private fun OrderItemCard(
-    item: OrderItem,
-    orderId: String,
-    orderComment: String
+    item: OrderItem
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -378,38 +396,6 @@ private fun OrderItemCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            }
-            
-            // Комментарий к заказу (показывается только если номер заказа начинается с "Д")
-            // Отладочное логирование
-            Log.d("OrderItemCard", "Order ID: $orderId, startsWith 'Д': ${orderId.startsWith("Д")}, comment: '$orderComment', isNotBlank: ${orderComment.isNotBlank()}")
-            
-            if (orderId.startsWith("Д") && orderComment.isNotBlank()) {
-                Log.d("OrderItemCard", "Showing comment for order: $orderId")
-                Spacer(modifier = Modifier.height(8.dp))
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant
-                    )
-                ) {
-                    Column(
-                        modifier = Modifier.padding(8.dp)
-                    ) {
-                        Text(
-                            text = "Комментарий:",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = orderComment,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
             }
         }
     }
