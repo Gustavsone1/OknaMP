@@ -539,6 +539,55 @@ fun provideGson(): Gson {
 - ✅ Маршруты за 16.10, 17.10, 18.10 октября загружаются успешно
 - ✅ Все неожиданные форматы логируются для диагностики
 
+### Версия 1.47 - Отображение комментария для заказов с номерами начинающихся с "Д" (22.10.2025)
+
+**Новая функциональность:**
+Для заказов, номер которых начинается с буквы "Д" (например, Д32139), в карточке товара теперь отображается комментарий из поля `comment` объекта заказа.
+
+**Реализация:**
+- Комментарий отображается в виде отдельной карточки внутри карточки товара
+- Показывается только для заказов с номерами, начинающимися с "Д"
+- Для обычных заказов комментарий не показывается
+
+**Код изменений:**
+```kotlin
+// В функции OrderItemCard добавлена проверка:
+if (orderId.startsWith("Д") && orderComment.isNotBlank()) {
+    Spacer(modifier = Modifier.height(8.dp))
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        )
+    ) {
+        Column(modifier = Modifier.padding(8.dp)) {
+            Text(
+                text = "Комментарий:",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = orderComment,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+```
+
+**Использование:**
+1. Откройте заказ с номером, начинающимся с "Д" (например, Д32139)
+2. Просмотрите список товаров в заказе
+3. В карточке каждого товара будет отображаться комментарий к заказу (если он указан)
+
+**Результат:**
+- ✅ Комментарии видны только для специальных заказов (номера с "Д")
+- ✅ Обычные заказы не засоряются дополнительной информацией
+- ✅ Комментарий отображается в контрастной карточке для лучшей видимости
+
 ---
 
 ## 🔧 Отладка

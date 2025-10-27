@@ -278,7 +278,11 @@ fun OrderItemsDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(order.items) { item ->
-                        OrderItemCard(item = item)
+                        OrderItemCard(
+                            item = item,
+                            orderId = order.id,
+                            orderComment = order.comment
+                        )
                     }
                 }
 
@@ -334,7 +338,9 @@ fun OrderItemsDialog(
 
 @Composable
 private fun OrderItemCard(
-    item: OrderItem
+    item: OrderItem,
+    orderId: String,
+    orderComment: String
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -368,6 +374,34 @@ private fun OrderItemCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+            
+            // Комментарий к заказу (показывается только если номер заказа начинается с "Д")
+            if (orderId.startsWith("Д") && orderComment.isNotBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(8.dp)
+                    ) {
+                        Text(
+                            text = "Комментарий:",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = orderComment,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
         }
     }
