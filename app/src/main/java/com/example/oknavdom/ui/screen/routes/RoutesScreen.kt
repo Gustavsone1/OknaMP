@@ -462,6 +462,7 @@ fun RoutesScreen(
                     ) {
                         // Статистика заказов
                         item {
+                            android.util.Log.d("RoutesScreen", "Rendering OrderStatisticsCard")
                             OrderStatisticsCard(
                                 statistics = uiState.orderStatistics,
                                 isOnline = uiState.isOnline,
@@ -472,8 +473,13 @@ fun RoutesScreen(
                         // Отображаем остановки с заказами
                         items(
                             items = uiState.sortedStops,
-                            key = { it.stop.id }
+                            key = { stopWithInfo ->
+                                val key = "stop_${stopWithInfo.stop.id}_${stopWithInfo.stopPosition}_${stopWithInfo.stop.address.hashCode()}"
+                                android.util.Log.d("RoutesScreen", "Generated key for stop: $key")
+                                key
+                            }
                         ) { stopWithInfo ->
+                            android.util.Log.d("RoutesScreen", "Rendering stop: ${stopWithInfo.stop.id}")
                             AnimatedVisibility(
                                 visible = true,
                                 enter = fadeIn(animationSpec = tween(300)),
@@ -481,17 +487,37 @@ fun RoutesScreen(
                             ) {
                                 StopCard(
                                     stopWithInfo = stopWithInfo,
-                                    onMarkStopAsDelivered = { viewModel.markStopAsDelivered(it) },
-                                    onCancelStopStatus = { viewModel.cancelStopStatus(it) },
-                                    onMarkAsDelivered = { viewModel.markOrderAsDelivered(it) },
-                                    onCancelStatus = { viewModel.cancelOrderStatus(it) },
-                                    onShowDetails = { viewModel.showOrderDetailsDialog(it) },
+                                    onMarkStopAsDelivered = { 
+                                        android.util.Log.d("RoutesScreen", "Marking stop as delivered: $it")
+                                        viewModel.markStopAsDelivered(it) 
+                                    },
+                                    onCancelStopStatus = { 
+                                        android.util.Log.d("RoutesScreen", "Canceling stop status: $it")
+                                        viewModel.cancelStopStatus(it) 
+                                    },
+                                    onMarkAsDelivered = { 
+                                        android.util.Log.d("RoutesScreen", "Marking order as delivered: $it")
+                                        viewModel.markOrderAsDelivered(it) 
+                                    },
+                                    onCancelStatus = { 
+                                        android.util.Log.d("RoutesScreen", "Canceling order status: $it")
+                                        viewModel.cancelOrderStatus(it) 
+                                    },
+                                    onShowDetails = { 
+                                        android.util.Log.d("RoutesScreen", "Showing order details: $it")
+                                        viewModel.showOrderDetailsDialog(it) 
+                                    },
                                     onScanQr = { orderId -> 
+                                        android.util.Log.d("RoutesScreen", "Taking photo for order: $orderId")
                                         // НОВЫЙ ФУНКЦИОНАЛ: Фотографирование акта
                                         takePhotoForOrder(orderId)
                                     },
-                                    onShowOrderItems = { viewModel.showOrderItemsDialog(it) },
+                                    onShowOrderItems = { 
+                                        android.util.Log.d("RoutesScreen", "Showing order items: $it")
+                                        viewModel.showOrderItemsDialog(it) 
+                                    },
                                     onNavigateToAddress = { address ->
+                                        android.util.Log.d("RoutesScreen", "Navigating to address: $address")
                                         NavigationUtils.openYandexMaps(context, address)
                                     },
                                     animatingStopId = uiState.animatingStopId
@@ -732,6 +758,7 @@ private fun OrderCard(
     onShowOrderItems: (String) -> Unit,
     isAnimating: Boolean = false
 ) {
+    android.util.Log.d("RoutesScreen", "OrderCard: Starting render for order ${orderWithInfo.order.id}")
     val order = orderWithInfo.order
     val address = orderWithInfo.address
     val deliveryTime = orderWithInfo.deliveryTime
@@ -1223,6 +1250,7 @@ private fun StopCard(
     onNavigateToAddress: (String) -> Unit,
     animatingStopId: String?
 ) {
+    android.util.Log.d("RoutesScreen", "StopCard: Starting render for stop ${stopWithInfo.stop.id}")
     val stop = stopWithInfo.stop
     val isAnimating = animatingStopId == stop.id
     
@@ -1399,6 +1427,7 @@ private fun StopCard(
             
             // Список заказов
             stopWithInfo.orders.forEach { orderWithInfo ->
+                android.util.Log.d("RoutesScreen", "Rendering order: ${orderWithInfo.order.id}")
                 OrderCard(
                     orderWithInfo = orderWithInfo,
                     onMarkAsDelivered = onMarkAsDelivered,

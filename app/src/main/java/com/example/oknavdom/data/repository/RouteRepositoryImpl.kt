@@ -18,9 +18,30 @@ class RouteRepositoryImpl @Inject constructor(
     private val prefs: SharedPreferences = context.getSharedPreferences("auth_prefs", Context.MODE_PRIVATE)
     
     override suspend fun getRoutes(date: String): Result<List<Route>> {
-        // Имитируем задержку сети
-        delay(500)
-        
+        // Имитируем задержку сети (минимальная задержка для UX)
+        delay(200)
+
+        // Если дата = сегодня и есть кэш, возвращаем мгновенно без сети
+        val today = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault()).format(java.util.Date())
+        if (date == today) {
+            val cachedJson = prefs.getString("today_routes_data", null)
+            if (!cachedJson.isNullOrEmpty()) {
+                try {
+                    val gson = com.google.gson.Gson()
+                    val type = com.google.gson.reflect.TypeToken.getParameterized(
+                        java.util.List::class.java,
+                        Route::class.java
+                    ).type
+                    val routes: List<Route> = gson.fromJson(cachedJson, type)
+                    return Result.success(routes)
+                } catch (e: Exception) {
+                    // Если кэш битый — падаем обратно на онлайн-загрузку
+                    android.util.Log.e("RouteRepository", "Ошибка парсинга кэша today_routes_data", e)
+                    // продолжаем дальше к обычной загрузке
+                }
+            }
+        }
+
         // Получаем реальные данные из SharedPreferences
         val isLoggedIn = prefs.getBoolean("is_logged_in", false)
         if (!isLoggedIn) {
