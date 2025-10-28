@@ -93,25 +93,30 @@ class RoutesViewModel @Inject constructor(
             preventScroll = true
         )
         
-        // Обновляем статус заказа в структуре остановок
+        // Обновляем статус заказа и пересчитываем ТОЛЬКО текущую остановку
+        val targetStopId = currentState.sortedStops.firstOrNull { stop ->
+            stop.orders.any { it.order.id == orderId }
+        }?.stop?.id
+
         val updatedStops = currentState.sortedStops.map { stopWithInfo ->
-            val updatedOrders = stopWithInfo.orders.map { orderWithInfo ->
-                if (orderWithInfo.order.id == orderId) {
-                    orderWithInfo.copy(status = OrderStatus.DELIVERED)
-                } else {
-                    orderWithInfo
+            if (stopWithInfo.stop.id == targetStopId) {
+                val updatedOrders = stopWithInfo.orders.map { orderWithInfo ->
+                    if (orderWithInfo.order.id == orderId) {
+                        orderWithInfo.copy(status = OrderStatus.DELIVERED)
+                    } else {
+                        orderWithInfo
+                    }
                 }
+                val stopStatus = when {
+                    updatedOrders.all { it.status == OrderStatus.DELIVERED } -> OrderStatus.DELIVERED
+                    updatedOrders.any { it.status in listOf(OrderStatus.CANCELLED, OrderStatus.POSTPONED, OrderStatus.CUSTOMER_ABSENT, OrderStatus.WRONG_ADDRESS) } -> OrderStatus.CANCELLED
+                    updatedOrders.any { it.status == OrderStatus.IN_PROGRESS } -> OrderStatus.IN_PROGRESS
+                    else -> OrderStatus.PENDING
+                }
+                stopWithInfo.copy(orders = updatedOrders, status = stopStatus)
+            } else {
+                stopWithInfo
             }
-            
-            // Пересчитываем статус остановки
-            val stopStatus = when {
-                updatedOrders.all { it.status == OrderStatus.DELIVERED } -> OrderStatus.DELIVERED
-                updatedOrders.any { it.status in listOf(OrderStatus.CANCELLED, OrderStatus.POSTPONED, OrderStatus.CUSTOMER_ABSENT, OrderStatus.WRONG_ADDRESS) } -> OrderStatus.CANCELLED
-                updatedOrders.any { it.status == OrderStatus.IN_PROGRESS } -> OrderStatus.IN_PROGRESS
-                else -> OrderStatus.PENDING
-            }
-            
-            stopWithInfo.copy(orders = updatedOrders, status = stopStatus)
         }
         
         val allOrders = updatedStops.flatMap { it.orders }
