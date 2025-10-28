@@ -39,6 +39,26 @@ class AuthRepositoryImpl @Inject constructor(
     override suspend fun login(phoneOrEmail: String, password: String): Result<String> {
         return withContext(Dispatchers.IO) {
             try {
+                // Офлайн-логин: если нет интернета, но есть сохраненные учетные данные
+                if (!networkUtils.isNetworkAvailable()) {
+                    val savedLogin = credentialsManager.getSavedLogin()
+                    val savedPassword = credentialsManager.getSavedPassword()
+                    val hasCreds = !savedLogin.isNullOrBlank() && !savedPassword.isNullOrBlank()
+
+                    if (hasCreds) {
+                        val enteredEmpty = phoneOrEmail.isBlank() || password.isBlank()
+                        val matchesSaved = phoneOrEmail == savedLogin && password == savedPassword
+                        if (enteredEmpty || matchesSaved) {
+                            // Разрешаем офлайн-вход и ставим флаг is_logged_in
+                            prefs.edit()
+                                .putBoolean("is_logged_in", true)
+                                .putString("driver_login", savedLogin)
+                                .apply()
+                            return@withContext Result.success("offline_login")
+                        }
+                    }
+                    return@withContext Result.failure(Exception("Нет интернета. Доступен офлайн вход только с ранее сохраненными данными."))
+                }
                 // Получаем текущую дату в формате dd.MM.yyyy
                 val currentDate = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault())
                     .format(java.util.Date())
@@ -146,6 +166,8 @@ class AuthRepositoryImpl @Inject constructor(
                                 val gson = com.google.gson.Gson()
                                 val routesJson = gson.toJson(routes)
                                 editor.putString("today_routes_data", routesJson)
+                                // Также сохраняем пер-дневный кэш
+                                editor.putString("routes_data_" + currentDate, routesJson)
                                 android.util.Log.d("AuthRepository", "Saved routes data: $routesJson")
                             } catch (e: Exception) {
                                 android.util.Log.e("AuthRepository", "Error saving routes data", e)
@@ -283,8 +305,10 @@ class AuthRepositoryImpl @Inject constructor(
                         // Сохраняем новые данные маршрутов
                         val gson = com.google.gson.Gson()
                         val routesJson = gson.toJson(deduplicatedRoutes)
+                        val todayStr = date
                         prefs.edit()
                             .putString("today_routes_data", routesJson)
+                            .putString("routes_data_" + todayStr, routesJson)
                             .putInt("today_routes_count", deduplicatedRoutes.size)
                             .putInt("today_total_orders", deduplicatedRoutes.sumOf { it.totalOrders })
                             .apply()
