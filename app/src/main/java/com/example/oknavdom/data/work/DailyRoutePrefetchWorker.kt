@@ -34,18 +34,8 @@ class DailyRoutePrefetchWorker @AssistedInject constructor(
 
             // Используем существующий путь загрузки маршрутов по дате
             val loadResult = authRepository.loadRoutesForDate(today)
-            loadResult.fold(
-                onSuccess = {
-                    // Успех: данные уже сохраняются внутри репозитория в SharedPreferences
-                    Result.success()
-                },
-                onFailure = {
-                    // Ошибка сети/сервера — повтор через завтра в 6:00 по расписанию
-                    Result.retry()
-                }
-            )
             
-            // Загружаем список грузчиков
+            // Загружаем список грузчиков (не критично, если не удастся)
             val crewResult = authRepository.getUserList()
             crewResult.fold(
                 onSuccess = {
@@ -64,6 +54,7 @@ class DailyRoutePrefetchWorker @AssistedInject constructor(
                     Result.success()
                 },
                 onFailure = {
+                    // Ошибка сети/сервера — повтор через завтра в 6:00 по расписанию
                     Result.retry()
                 }
             )
