@@ -955,7 +955,16 @@ class AuthRepositoryImpl @Inject constructor(
                     return@withContext Result.failure(Exception("Водитель не авторизован"))
                 }
 
-                // Проверяем наличие интернета
+                // Единоразовая подгрузка в день: если кэш свежий и не пустой — отдаем кэш
+                val todayStr = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault()).format(java.util.Date())
+                val crewCacheDate = prefs.getString("crew_cache_date", null)
+                val cached = getSavedCrewMembers()
+                if (!cached.isNullOrEmpty() && crewCacheDate == todayStr) {
+                    android.util.Log.d("AuthRepository", "Crew cache is fresh for $todayStr, returning ${cached.size} items")
+                    return@withContext Result.success(cached)
+                }
+
+                // Если нет интернета — возвращаем кэш
                 if (!networkUtils.isNetworkAvailable()) {
                     android.util.Log.d("AuthRepository", "Нет интернета, возвращаем сохраненный список грузчиков")
                     return@withContext Result.success(getSavedCrewMembers())
@@ -994,6 +1003,8 @@ class AuthRepositoryImpl @Inject constructor(
                         
                         // Сохраняем список грузчиков локально
                         saveCrewMembersLocally(crewMembers)
+                        // Помечаем кэш как свежий на сегодня
+                        prefs.edit().putString("crew_cache_date", todayStr).apply()
                         
                         android.util.Log.d("AuthRepository", "Crew members saved locally: ${crewMembers.size} members; first: ${crewMembers.firstOrNull()}")
                         Result.success(crewMembers)

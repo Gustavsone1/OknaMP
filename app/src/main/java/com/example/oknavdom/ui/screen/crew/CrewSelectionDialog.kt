@@ -229,15 +229,18 @@ private fun DriverDropdown(
             
             Divider()
             
+            // Ограничиваем количество элементов для быстроты
+            val toShow = if (searchText.isBlank()) filteredDrivers.take(50) else filteredDrivers.take(50)
+
             // Список отфильтрованных грузчиков
-            if (filteredDrivers.isEmpty() && searchText.isNotBlank()) {
+            if (toShow.isEmpty() && searchText.isNotBlank()) {
                 DropdownMenuItem(
                     text = { Text("Ничего не найдено") },
                     onClick = {},
                     enabled = false
                 )
             } else {
-                filteredDrivers.forEach { driver ->
+                toShow.forEach { driver ->
                     DropdownMenuItem(
                         text = { 
                             Column {
