@@ -126,76 +126,110 @@ private fun DriverDropdown(
     onDriverSelected: (CrewMember?) -> Unit,
     placeholder: String
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var searchText by remember { mutableStateOf("") }
+    var isExpanded by remember { mutableStateOf(false) }
     
-    val selectedText = selectedDriver?.name ?: placeholder
-    
-    Box {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { expanded = !expanded },
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
-            )
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = selectedText,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (selectedDriver != null)
-                        MaterialTheme.colorScheme.onSurface
-                    else
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Icon(
-                    imageVector = Icons.Default.ArrowDropDown,
-                    contentDescription = "Открыть список",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+    // Фильтруем список по введенному тексту (поиск по ФИО)
+    val filteredDrivers = remember(searchText, availableDrivers) {
+        if (searchText.isBlank()) {
+            availableDrivers
+        } else {
+            availableDrivers.filter { driver ->
+                driver.name.contains(searchText, ignoreCase = true)
             }
         }
+    }
+    
+    // Когда выбираем грузчика, устанавливаем текст поиска
+    LaunchedEffect(selectedDriver) {
+        searchText = selectedDriver?.name ?: ""
+    }
+    
+    ExposedDropdownMenuBox(
+        expanded = isExpanded,
+        onExpandedChange = { isExpanded = it }
+    ) {
+        OutlinedTextField(
+            value = searchText,
+            onValueChange = { 
+                searchText = it
+                isExpanded = true
+                // Если текст очищен, сбрасываем выбор
+                if (it.isBlank()) {
+                    onDriverSelected(null)
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(),
+            placeholder = { Text(placeholder) },
+            trailingIcon = {
+                IconButton(onClick = {
+                    if (selectedDriver != null) {
+                        searchText = ""
+                        onDriverSelected(null)
+                    } else {
+                        isExpanded = !isExpanded
+                    }
+                }) {
+                    Icon(
+                        imageVector = Icons.Default.ArrowDropDown,
+                        contentDescription = if (selectedDriver != null) "Очистить" else "Открыть список"
+                    )
+                }
+            },
+            singleLine = true,
+            colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors()
+        )
         
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false }
+        ExposedDropdownMenu(
+            expanded = isExpanded,
+            onDismissRequest = { isExpanded = false }
         ) {
             // Опция "Не выбрано"
             DropdownMenuItem(
                 text = { Text("Не выбрано") },
                 onClick = {
+                    searchText = ""
                     onDriverSelected(null)
-                    expanded = false
+                    isExpanded = false
                 }
             )
             
-            // Список грузчиков
-            availableDrivers.forEach { driver ->
+            Divider()
+            
+            // Список отфильтрованных грузчиков
+            if (filteredDrivers.isEmpty() && searchText.isNotBlank()) {
                 DropdownMenuItem(
-                    text = { 
-                        Column {
-                            Text(
-                                text = driver.name,
-                                style = MaterialTheme.typography.bodyLarge
-                            )
-                            Text(
-                                text = driver.phone,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    },
-                    onClick = {
-                        onDriverSelected(driver)
-                        expanded = false
-                    }
+                    text = { Text("Ничего не найдено") },
+                    onClick = {},
+                    enabled = false
                 )
+            } else {
+                filteredDrivers.forEach { driver ->
+                    DropdownMenuItem(
+                        text = { 
+                            Column {
+                                Text(
+                                    text = driver.name,
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                                if (driver.phone.isNotBlank()) {
+                                    Text(
+                                        text = driver.phone,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        },
+                        onClick = {
+                            searchText = driver.name
+                            onDriverSelected(driver)
+                            isExpanded = false
+                        }
+                    )
+                }
             }
         }
     }

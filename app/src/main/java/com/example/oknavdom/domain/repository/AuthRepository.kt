@@ -1,6 +1,7 @@
 package com.example.oknavdom.domain.repository
 
 import com.example.oknavdom.domain.model.Route
+import com.example.oknavdom.domain.model.CrewMember
 
 interface AuthRepository {
     suspend fun login(phoneOrEmail: String, password: String): Result<String>
@@ -27,6 +28,11 @@ interface AuthRepository {
         serviceName: String,
         routeDate: String
     ): Result<Unit>
+    
+    // Методы для работы с грузчиками
+    suspend fun getUserList(): Result<List<CrewMember>>
+    suspend fun saveSelectedCrew(selectedCrewIds: List<String>): Result<Unit>
+    fun getSavedCrewMembers(): List<CrewMember>
     
     // Методы для работы с сохраненными учетными данными
     fun getSavedLogin(): String?

@@ -44,6 +44,29 @@ class DailyRoutePrefetchWorker @AssistedInject constructor(
                     Result.retry()
                 }
             )
+            
+            // Загружаем список грузчиков
+            val crewResult = authRepository.getUserList()
+            crewResult.fold(
+                onSuccess = {
+                    // Успех: список грузчиков уже сохранен локально внутри репозитория
+                    android.util.Log.d("DailyRoutePrefetchWorker", "Crew members loaded successfully")
+                },
+                onFailure = {
+                    // Ошибка загрузки грузчиков не критична, продолжаем работу
+                    android.util.Log.e("DailyRoutePrefetchWorker", "Failed to load crew members", it)
+                }
+            )
+            
+            // Возвращаем результат загрузки маршрутов (основная операция)
+            loadResult.fold(
+                onSuccess = {
+                    Result.success()
+                },
+                onFailure = {
+                    Result.retry()
+                }
+            )
         } catch (e: Exception) {
             Result.retry()
         }

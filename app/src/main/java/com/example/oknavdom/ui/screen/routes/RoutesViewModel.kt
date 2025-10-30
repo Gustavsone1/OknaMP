@@ -21,7 +21,7 @@ import javax.inject.Inject
 @HiltViewModel
 class RoutesViewModel @Inject constructor(
     private val getRoutesUseCase: GetRoutesUseCase,
-    private val authRepository: AuthRepository,
+    val authRepository: AuthRepository,
     private val syncManager: SyncManager,
     private val networkUtils: NetworkUtils
 ) : ViewModel() {
@@ -94,12 +94,12 @@ class RoutesViewModel @Inject constructor(
         )
         
         // Обновляем статус заказа и пересчитываем ТОЛЬКО текущую остановку
-        val targetStopId = currentState.sortedStops.firstOrNull { stop ->
+        val targetStopIndex = currentState.sortedStops.indexOfFirst { stop ->
             stop.orders.any { it.order.id == orderId }
-        }?.stop?.id
+        }
 
-        val updatedStops = currentState.sortedStops.map { stopWithInfo ->
-            if (stopWithInfo.stop.id == targetStopId) {
+        val updatedStops = currentState.sortedStops.mapIndexed { index, stopWithInfo ->
+            if (index == targetStopIndex) {
                 val updatedOrders = stopWithInfo.orders.map { orderWithInfo ->
                     if (orderWithInfo.order.id == orderId) {
                         orderWithInfo.copy(status = OrderStatus.DELIVERED)

@@ -76,11 +76,13 @@ import com.example.oknavdom.domain.model.Route
 import com.example.oknavdom.domain.model.Stop
 import com.example.oknavdom.domain.model.Order
 import com.example.oknavdom.domain.model.OrderStatus
+import com.example.oknavdom.domain.repository.AuthRepository
 import com.example.oknavdom.ui.theme.DeliveredCardBackground
 import com.example.oknavdom.ui.theme.StatusPending
 import com.example.oknavdom.ui.theme.StatusInProgress
 import com.example.oknavdom.ui.theme.StatusDelivered
 import com.example.oknavdom.ui.theme.StatusCancelled
+import androidx.compose.runtime.LaunchedEffect
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -125,15 +127,37 @@ fun RoutesScreen(
     // Состояние для отслеживания отсканированных заказов - ВРЕМЕННО ОТКЛЮЧЕНО
     // var scannedOrders by remember { mutableStateOf<Set<String>>(emptySet()) }
     
-    // Mock данные для грузчиков
-    val availableDrivers = remember {
-        listOf(
-            CrewMember("C001", "Иванов Иван", "+7-900-123-45-67"),
-            CrewMember("C002", "Петров Петр", "+7-900-234-56-78"),
-            CrewMember("C003", "Сидоров Сидор", "+7-900-345-67-89"),
-            CrewMember("C004", "Козлов Козел", "+7-900-456-78-90"),
-            CrewMember("C005", "Волков Волк", "+7-900-567-89-01")
-        )
+    // Получаем список грузчиков из репозитория
+    val authRepository = viewModel.authRepository
+    var availableDrivers by remember { mutableStateOf<List<CrewMember>>(emptyList()) }
+    var isLoadingCrew by remember { mutableStateOf(false) }
+    
+    // Загружаем список грузчиков при открытии экрана
+    LaunchedEffect(Unit) {
+        isLoadingCrew = true
+        coroutineScope.launch {
+            try {
+                // Сначала пытаемся получить из сети
+                val result = authRepository.getUserList()
+                result.fold(
+                    onSuccess = { crewMembers ->
+                        availableDrivers = crewMembers
+                        isLoadingCrew = false
+                    },
+                    onFailure = { error ->
+                        // Если ошибка, используем сохраненный список
+                        availableDrivers = authRepository.getSavedCrewMembers()
+                        isLoadingCrew = false
+                        android.util.Log.e("RoutesScreen", "Ошибка загрузки грузчиков", error)
+                    }
+                )
+            } catch (e: Exception) {
+                // При ошибке используем сохраненный список
+                availableDrivers = authRepository.getSavedCrewMembers()
+                isLoadingCrew = false
+                android.util.Log.e("RoutesScreen", "Исключение при загрузке грузчиков", e)
+            }
+        }
     }
     
     // Launcher для камеры для фотографирования акта
@@ -638,8 +662,43 @@ fun RoutesScreen(
                 selectedDriver1 = driver1
                 selectedDriver2 = driver2
                 showCrewDialog = false
-                // TODO: Сохранить выбранный экипаж
-                println("Selected crew: Driver1=${driver1?.name}, Driver2=${driver2?.name}")
+                
+                // Сохраняем выбранный экипаж в 1С
+                val selectedCrewIds = listOfNotNull(driver1?.id, driver2?.id)
+                if (selectedCrewIds.isNotEmpty()) {
+                    coroutineScope.launch {
+                        try {
+                            val result = authRepository.saveSelectedCrew(selectedCrewIds)
+                            result.fold(
+                                onSuccess = {
+                                    Toast.makeText(
+                                        context,
+                                        "Экипаж успешно сохранен",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                    android.util.Log.d("RoutesScreen", "Crew saved successfully: Driver1=${driver1?.name}, Driver2=${driver2?.name}")
+                                },
+                                onFailure = { error ->
+                                    Toast.makeText(
+                                        context,
+                                        "Ошибка сохранения экипажа: ${error.message}",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                    android.util.Log.e("RoutesScreen", "Ошибка сохранения экипажа", error)
+                                }
+                            )
+                        } catch (e: Exception) {
+                            Toast.makeText(
+                                context,
+                                "Ошибка сохранения экипажа: ${e.message}",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            android.util.Log.e("RoutesScreen", "Исключение при сохранении экипажа", e)
+                        }
+                    }
+                } else {
+                    android.util.Log.d("RoutesScreen", "Selected crew: Driver1=${driver1?.name}, Driver2=${driver2?.name}")
+                }
             },
             onDriver1Selected = { selectedDriver1 = it },
             onDriver2Selected = { selectedDriver2 = it }

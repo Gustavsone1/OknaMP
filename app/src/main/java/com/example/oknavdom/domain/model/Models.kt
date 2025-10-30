@@ -180,7 +180,8 @@ enum class PendingRequestType {
     END_DELIVERY_BACK,
     SET_FILE,
     ADD_SERVICE,
-    DELETE_SERVICE
+    DELETE_SERVICE,
+    SAVE_CREW
 }
 
 // Модели для работы с услугами
@@ -219,4 +220,30 @@ data class DeleteServiceRequest(
 data class DeleteServiceResponse(
     val result: Boolean, // Успешность операции
     val message: String // Сообщение от сервера
+)
+
+// Модели для работы с грузчиками
+data class GetUserListRequest(
+    val name: String = "getuserlist"
+)
+
+// Модель ответа при получении списка грузчиков (массив грузчиков)
+data class CrewMemberResponse(
+    val id: String, // GUID грузчика
+    val name: String, // ФИО грузчика
+    val phone: String? = null // Телефон грузчика (опционально)
+)
+
+// Модель запроса для сохранения выбранных грузчиков
+data class SaveUsersRequest(
+    val name: String = "saveusers",
+    val username: String, // Логин водителя
+    val dt: String, // Текущая дата в формате dd.MM.yyyy
+    val item: List<String> // Список GUID выбранных грузчиков
+)
+
+// Модель ответа при сохранении выбранных грузчиков
+data class SaveUsersResponse(
+    val result: Boolean, // Успешность операции
+    val message: String? = null // Сообщение от сервера (опционально)
 )

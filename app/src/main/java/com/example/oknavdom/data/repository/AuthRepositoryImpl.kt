@@ -16,6 +16,11 @@ import com.example.oknavdom.domain.model.PendingRequestType
 import com.example.oknavdom.domain.model.GetServiceListRequest
 import com.example.oknavdom.domain.model.AddServiceRequest
 import com.example.oknavdom.domain.model.DeleteServiceRequest
+import com.example.oknavdom.domain.model.CrewMember
+import com.example.oknavdom.domain.model.CrewMemberResponse
+import com.example.oknavdom.domain.model.GetUserListRequest
+import com.example.oknavdom.domain.model.SaveUsersRequest
+import com.example.oknavdom.domain.model.SaveUsersResponse
 import com.example.oknavdom.domain.repository.AuthRepository
 import com.example.oknavdom.domain.repository.PendingRequestRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -937,6 +942,210 @@ class AuthRepositoryImpl @Inject constructor(
                 
                 return@withContext Result.failure(exception)
             }
+        }
+    }
+
+    // Методы для работы с грузчиками
+    override suspend fun getUserList(): Result<List<CrewMember>> {
+        return withContext(Dispatchers.IO) {
+            try {
+                // Проверяем авторизацию
+                val isLoggedIn = prefs.getBoolean("is_logged_in", false)
+                if (!isLoggedIn) {
+                    return@withContext Result.failure(Exception("Водитель не авторизован"))
+                }
+
+                // Проверяем наличие интернета
+                if (!networkUtils.isNetworkAvailable()) {
+                    android.util.Log.d("AuthRepository", "Нет интернета, возвращаем сохраненный список грузчиков")
+                    return@withContext Result.success(getSavedCrewMembers())
+                }
+
+                // Создаем запрос для получения списка грузчиков
+                val request = GetUserListRequest(name = "getuserlist")
+
+                android.util.Log.d("AuthRepository", "=== GETTING CREW MEMBERS LIST ===")
+                android.util.Log.d("AuthRepository", "Request body: $request")
+
+                val response = authApiService.getUserList(request)
+
+                android.util.Log.d("AuthRepository", "Crew members response code: ${response.code()}")
+
+                if (response.isSuccessful) {
+                    val responseBody = response.body()
+                    if (responseBody != null && responseBody.isNotEmpty()) {
+                        android.util.Log.d("AuthRepository", "Crew members loaded successfully: ${responseBody.size} members")
+                        
+                        // Преобразуем CrewMemberResponse в CrewMember
+                        val crewMembers = responseBody.map { crewResponse ->
+                            CrewMember(
+                                id = crewResponse.id,
+                                name = crewResponse.name,
+                                phone = crewResponse.phone ?: ""
+                            )
+                        }
+                        
+                        // Сохраняем список грузчиков локально
+                        saveCrewMembersLocally(crewMembers)
+                        
+                        android.util.Log.d("AuthRepository", "Crew members saved locally: ${crewMembers.size} members")
+                        Result.success(crewMembers)
+                    } else {
+                        android.util.Log.e("AuthRepository", "Crew members list is empty or null")
+                        // Если список пуст, возвращаем сохраненный список
+                        Result.success(getSavedCrewMembers())
+                    }
+                } else {
+                    val errorBody = response.errorBody()?.string() ?: "Unknown error"
+                    android.util.Log.e("AuthRepository", "HTTP Error ${response.code()}: $errorBody")
+                    
+                    // При ошибке возвращаем сохраненный список
+                    Result.success(getSavedCrewMembers())
+                }
+            } catch (exception: Exception) {
+                android.util.Log.e("AuthRepository", "Ошибка получения списка грузчиков", exception)
+                
+                // При исключении возвращаем сохраненный список
+                Result.success(getSavedCrewMembers())
+            }
+        }
+    }
+
+    override suspend fun saveSelectedCrew(selectedCrewIds: List<String>): Result<Unit> {
+        return withContext(Dispatchers.IO) {
+            try {
+                // Проверяем авторизацию
+                val isLoggedIn = prefs.getBoolean("is_logged_in", false)
+                if (!isLoggedIn) {
+                    return@withContext Result.failure(Exception("Водитель не авторизован"))
+                }
+
+                // Получаем логин водителя
+                val driverLogin = prefs.getString("driver_login", null)
+                    ?: credentialsManager.getSavedLogin()
+                    ?: return@withContext Result.failure(Exception("Логин водителя не найден"))
+
+                // Получаем текущую дату в формате dd.MM.yyyy
+                val currentDate = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault())
+                    .format(java.util.Date())
+
+                // Проверяем наличие интернета
+                if (!networkUtils.isNetworkAvailable()) {
+                    android.util.Log.d("AuthRepository", "Нет интернета, сохраняем запрос сохранения экипажа для повторной попытки")
+                    
+                    // Сохраняем запрос для последующей отправки (формат: "crewIds,driverLogin,date")
+                    pendingRequestRepository.addPendingRequest(
+                        type = PendingRequestType.SAVE_CREW,
+                        orderNames = "${selectedCrewIds.joinToString(",")}|$driverLogin|$currentDate"
+                    )
+                    
+                    android.util.Log.d("AuthRepository", "Запрос сохранения экипажа сохранен")
+                    return@withContext Result.success(Unit)
+                }
+
+                // Создаем запрос для сохранения выбранных грузчиков
+                val request = SaveUsersRequest(
+                    name = "saveusers",
+                    username = driverLogin,
+                    dt = currentDate,
+                    item = selectedCrewIds
+                )
+
+                android.util.Log.d("AuthRepository", "=== SAVING SELECTED CREW ===")
+                android.util.Log.d("AuthRepository", "Driver login: $driverLogin")
+                android.util.Log.d("AuthRepository", "Date: $currentDate")
+                android.util.Log.d("AuthRepository", "Selected crew IDs: $selectedCrewIds")
+                android.util.Log.d("AuthRepository", "Request body: $request")
+
+                val response = authApiService.saveUsers(request)
+
+                android.util.Log.d("AuthRepository", "Save crew response code: ${response.code()}")
+
+                if (response.isSuccessful) {
+                    val responseBody = response.body()
+                    if (responseBody != null) {
+                        android.util.Log.d("AuthRepository", "Save crew response: ${responseBody.result}")
+                        android.util.Log.d("AuthRepository", "Response message: ${responseBody.message}")
+                        
+                        if (responseBody.result) {
+                            // Успешно сохранено
+                            android.util.Log.d("AuthRepository", "Crew saved successfully: ${responseBody.message}")
+                            return@withContext Result.success(Unit)
+                        } else {
+                            // Сервер вернул result = false
+                            android.util.Log.e("AuthRepository", "Crew not saved: ${responseBody.message}")
+                            return@withContext Result.failure(Exception(responseBody.message ?: "Ошибка сохранения экипажа"))
+                        }
+                    } else {
+                        android.util.Log.e("AuthRepository", "Response body is null")
+                        return@withContext Result.failure(Exception("Пустой ответ от сервера"))
+                    }
+                } else {
+                    val errorBody = response.errorBody()?.string() ?: "Unknown error"
+                    android.util.Log.e("AuthRepository", "HTTP Error ${response.code()}: $errorBody")
+                    
+                    // При ошибке сохраняем запрос для повторной попытки
+                    android.util.Log.d("AuthRepository", "Ошибка отправки, сохраняем запрос для повторной попытки")
+                    pendingRequestRepository.addPendingRequest(
+                        type = PendingRequestType.SAVE_CREW,
+                        orderNames = "${selectedCrewIds.joinToString(",")}|$driverLogin|$currentDate"
+                    )
+                    
+                    return@withContext Result.failure(Exception("Ошибка сохранения экипажа: ${response.code()}"))
+                }
+            } catch (exception: Exception) {
+                android.util.Log.e("AuthRepository", "Ошибка сохранения экипажа", exception)
+                
+                // При исключении сохраняем запрос для повторной попытки
+                android.util.Log.d("AuthRepository", "Исключение при отправке, сохраняем запрос для повторной попытки")
+                pendingRequestRepository.addPendingRequest(
+                    type = PendingRequestType.SAVE_CREW,
+                    orderNames = "${selectedCrewIds.joinToString(",")}|$driverLogin|$currentDate"
+                )
+                
+                return@withContext Result.failure(exception)
+            }
+        }
+    }
+
+    override fun getSavedCrewMembers(): List<CrewMember> {
+        return try {
+            val ids = prefs.getString("available_crew_ids", null)?.split(",") ?: emptyList()
+            val names = prefs.getString("available_crew_names", null)?.split(",") ?: emptyList()
+            val phones = prefs.getString("available_crew_phones", null)?.split(",") ?: emptyList()
+            
+            if (ids.isEmpty() || names.isEmpty()) {
+                emptyList()
+            } else {
+                ids.mapIndexed { index, id ->
+                    CrewMember(
+                        id = id.trim(),
+                        name = names.getOrNull(index)?.trim() ?: "",
+                        phone = phones.getOrNull(index)?.trim() ?: ""
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("AuthRepository", "Ошибка чтения сохраненных грузчиков", e)
+            emptyList()
+        }
+    }
+
+    private fun saveCrewMembersLocally(crewMembers: List<CrewMember>) {
+        try {
+            val editor = prefs.edit()
+            val ids = crewMembers.map { it.id }.joinToString(",")
+            val names = crewMembers.map { it.name }.joinToString(",")
+            val phones = crewMembers.map { it.phone }.joinToString(",")
+            
+            editor.putString("available_crew_ids", ids)
+                .putString("available_crew_names", names)
+                .putString("available_crew_phones", phones)
+                .apply()
+            
+            android.util.Log.d("AuthRepository", "Crew members saved locally: ${crewMembers.size} members")
+        } catch (e: Exception) {
+            android.util.Log.e("AuthRepository", "Ошибка сохранения грузчиков локально", e)
         }
     }
 

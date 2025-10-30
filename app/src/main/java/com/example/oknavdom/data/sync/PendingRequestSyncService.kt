@@ -9,6 +9,8 @@ import com.example.oknavdom.domain.model.SetFileRequest
 import com.example.oknavdom.domain.model.UpdateOrderStatusRequest
 import com.example.oknavdom.domain.model.AddServiceRequest
 import com.example.oknavdom.domain.model.DeleteServiceRequest
+import com.example.oknavdom.domain.model.SaveUsersRequest
+import com.example.oknavdom.domain.model.SaveUsersResponse
 import com.example.oknavdom.domain.repository.PendingRequestRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -209,6 +211,42 @@ class PendingRequestSyncService @Inject constructor(
                                     }
                                 } else {
                                     android.util.Log.e("PendingRequestSyncService", "Неверный формат данных для удаления услуги: ${request.orderNames}")
+                                    pendingRequestRepository.deletePendingRequest(request.id) // Удаляем некорректный запрос
+                                }
+                            }
+                            
+                            com.example.oknavdom.domain.model.PendingRequestType.SAVE_CREW -> {
+                                // Парсим orderNames в формате "crewId1,crewId2|driverLogin|date"
+                                val parts = request.orderNames.split("|", limit = 3)
+                                if (parts.size == 3) {
+                                    val crewIds = parts[0].split(",").filter { it.isNotBlank() }
+                                    val driverLogin = parts[1]
+                                    val date = parts[2]
+                                    
+                                    val saveUsersRequest = SaveUsersRequest(
+                                        name = "saveusers",
+                                        username = driverLogin,
+                                        dt = date,
+                                        item = crewIds
+                                    )
+                                    
+                                    val response = authApiService.saveUsers(saveUsersRequest)
+                                    
+                                    if (response.isSuccessful) {
+                                        val responseBody = response.body()
+                                        if (responseBody != null && responseBody.result) {
+                                            android.util.Log.d("PendingRequestSyncService", "Запрос сохранения экипажа успешно отправлен: ${request.id}")
+                                            pendingRequestRepository.deletePendingRequest(request.id)
+                                        } else {
+                                            android.util.Log.e("PendingRequestSyncService", "Сервер вернул ошибку при сохранении экипажа ${request.id}: ${responseBody?.message}")
+                                            pendingRequestRepository.updateRetryCount(request.id, request.retryCount + 1)
+                                        }
+                                    } else {
+                                        android.util.Log.e("PendingRequestSyncService", "Ошибка отправки запроса сохранения экипажа ${request.id}: ${response.code()}")
+                                        pendingRequestRepository.updateRetryCount(request.id, request.retryCount + 1)
+                                    }
+                                } else {
+                                    android.util.Log.e("PendingRequestSyncService", "Неверный формат данных для сохранения экипажа: ${request.orderNames}")
                                     pendingRequestRepository.deletePendingRequest(request.id) // Удаляем некорректный запрос
                                 }
                             }

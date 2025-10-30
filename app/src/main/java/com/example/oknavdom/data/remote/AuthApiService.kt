@@ -12,6 +12,10 @@ import com.example.oknavdom.domain.model.AddServiceRequest
 import com.example.oknavdom.domain.model.AddServiceResponse
 import com.example.oknavdom.domain.model.DeleteServiceRequest
 import com.example.oknavdom.domain.model.DeleteServiceResponse
+import com.example.oknavdom.domain.model.GetUserListRequest
+import com.example.oknavdom.domain.model.CrewMemberResponse
+import com.example.oknavdom.domain.model.SaveUsersRequest
+import com.example.oknavdom.domain.model.SaveUsersResponse
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.POST
@@ -45,6 +49,12 @@ interface AuthApiService {
     
     @POST("c0d021dc-977e-11f0-bc07-00155d163503.php?component=K72f4ac67-d1cb-413b-8e0f-7827e3211877")
     suspend fun deleteService(@Body request: DeleteServiceRequest): Response<DeleteServiceResponse>
+    
+    @POST("c0d021dc-977e-11f0-bc07-00155d163503.php?component=K72f4ac67-d1cb-413b-8e0f-7827e3211877")
+    suspend fun getUserList(@Body request: GetUserListRequest): Response<List<CrewMemberResponse>>
+    
+    @POST("c0d021dc-977e-11f0-bc07-00155d163503.php?component=K72f4ac67-d1cb-413b-8e0f-7827e3211877")
+    suspend fun saveUsers(@Body request: SaveUsersRequest): Response<SaveUsersResponse>
     
     @POST("auth/logout")
     suspend fun logout(): Response<Unit>
