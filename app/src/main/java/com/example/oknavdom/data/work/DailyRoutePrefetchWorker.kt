@@ -3,6 +3,7 @@ package com.example.oknavdom.data.work
 import android.content.Context
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
+import androidx.work.Result
 import androidx.work.WorkerParameters
 import com.example.oknavdom.data.local.CredentialsManager
 import com.example.oknavdom.domain.repository.AuthRepository
@@ -36,8 +37,7 @@ class DailyRoutePrefetchWorker @AssistedInject constructor(
             val loadResult = authRepository.loadRoutesForDate(today)
             
             // Загружаем список грузчиков (не критично, если не удастся)
-            val crewResult = authRepository.getUserList()
-            crewResult.fold(
+            authRepository.getUserList().fold(
                 onSuccess = {
                     // Успех: список грузчиков уже сохранен локально внутри репозитория
                     android.util.Log.d("DailyRoutePrefetchWorker", "Crew members loaded successfully")
@@ -49,7 +49,7 @@ class DailyRoutePrefetchWorker @AssistedInject constructor(
             )
             
             // Возвращаем результат загрузки маршрутов (основная операция)
-            loadResult.fold(
+            return loadResult.fold(
                 onSuccess = {
                     Result.success()
                 },
