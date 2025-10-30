@@ -1,4 +1,5 @@
 package com.example.oknavdom.domain.model
+import com.google.gson.annotations.SerializedName
 
 data class Driver(
     val id: String,
