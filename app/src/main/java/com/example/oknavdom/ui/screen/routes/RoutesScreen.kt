@@ -129,33 +129,33 @@ fun RoutesScreen(
     
     // Получаем список грузчиков из репозитория
     val authRepository = viewModel.authRepository
-    var availableDrivers by remember { mutableStateOf<List<CrewMember>>(emptyList()) }
+    var availableDrivers by remember { mutableStateOf<List<CrewMember>>(authRepository.getSavedCrewMembers()) }
     var isLoadingCrew by remember { mutableStateOf(false) }
     
-    // Загружаем список грузчиков при открытии экрана
-    LaunchedEffect(Unit) {
-        isLoadingCrew = true
-        coroutineScope.launch {
-            try {
-                // Сначала пытаемся получить из сети
-                val result = authRepository.getUserList()
-                result.fold(
-                    onSuccess = { crewMembers ->
-                        availableDrivers = crewMembers
-                        isLoadingCrew = false
-                    },
-                    onFailure = { error ->
-                        // Если ошибка, используем сохраненный список
-                        availableDrivers = authRepository.getSavedCrewMembers()
-                        isLoadingCrew = false
-                        android.util.Log.e("RoutesScreen", "Ошибка загрузки грузчиков", error)
-                    }
-                )
-            } catch (e: Exception) {
-                // При ошибке используем сохраненный список
-                availableDrivers = authRepository.getSavedCrewMembers()
-                isLoadingCrew = false
-                android.util.Log.e("RoutesScreen", "Исключение при загрузке грузчиков", e)
+    // При открытии диалога экипажа: если кэша нет — принудительно грузим из 1С
+    LaunchedEffect(showCrewDialog) {
+        if (showCrewDialog && availableDrivers.isEmpty() && !isLoadingCrew) {
+            isLoadingCrew = true
+            coroutineScope.launch {
+                try {
+                    val result = authRepository.getUserList()
+                    result.fold(
+                        onSuccess = { crewMembers ->
+                            availableDrivers = crewMembers
+                            isLoadingCrew = false
+                        },
+                        onFailure = { error ->
+                            // Если ошибка, попробуем отдать кэш
+                            availableDrivers = authRepository.getSavedCrewMembers()
+                            isLoadingCrew = false
+                            android.util.Log.e("RoutesScreen", "Ошибка загрузки грузчиков", error)
+                        }
+                    )
+                } catch (e: Exception) {
+                    availableDrivers = authRepository.getSavedCrewMembers()
+                    isLoadingCrew = false
+                    android.util.Log.e("RoutesScreen", "Исключение при загрузке грузчиков", e)
+                }
             }
         }
     }
