@@ -228,8 +228,11 @@ data class GetUserListRequest(
 )
 
 // Модель ответа при получении списка грузчиков (массив грузчиков)
+import com.google.gson.annotations.SerializedName
+
 data class CrewMemberResponse(
-    val id: String, // GUID грузчика
+    val id: String? = null, // Может отсутствовать в ответе 1С
+    @SerializedName("guid") val guid: String? = null, // GUID грузчика из 1С
     val name: String, // ФИО грузчика
     val phone: String? = null // Телефон грузчика (опционально)
 )

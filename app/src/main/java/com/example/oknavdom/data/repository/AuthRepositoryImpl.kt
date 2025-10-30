@@ -982,10 +982,11 @@ class AuthRepositoryImpl @Inject constructor(
                     if (responseBody != null && responseBody.isNotEmpty()) {
                         android.util.Log.d("AuthRepository", "Crew members loaded successfully: ${responseBody.size} members")
                         
-                        // Преобразуем CrewMemberResponse в CrewMember
-                        val crewMembers = responseBody.map { crewResponse ->
-                            CrewMember(
-                                id = crewResponse.id,
+                        // Преобразуем CrewMemberResponse в CrewMember, используя id или guid
+                        val crewMembers = responseBody.mapNotNull { crewResponse ->
+                            val resolvedId = crewResponse.id ?: crewResponse.guid
+                            if (resolvedId.isNullOrBlank()) null else CrewMember(
+                                id = resolvedId,
                                 name = crewResponse.name,
                                 phone = crewResponse.phone ?: ""
                             )
