@@ -3,7 +3,7 @@ package com.example.oknavdom.data.work
 import android.content.Context
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
-import androidx.work.Result
+import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
 import com.example.oknavdom.data.local.CredentialsManager
 import com.example.oknavdom.domain.repository.AuthRepository
@@ -21,14 +21,14 @@ class DailyRoutePrefetchWorker @AssistedInject constructor(
     private val authRepository: AuthRepository
 ) : CoroutineWorker(appContext, workerParams) {
 
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): ListenableWorker.Result {
         return try {
             val login = credentialsManager.getSavedLogin()
             val password = credentialsManager.getSavedPassword()
 
             if (login.isNullOrBlank() || password.isNullOrBlank()) {
                 // Нет сохраненных учетных данных — ничего не делаем
-                return Result.success()
+                return ListenableWorker.Result.success()
             }
 
             val today = SimpleDateFormat("dd.MM.yyyy", Locale.getDefault()).format(Date())
@@ -51,15 +51,15 @@ class DailyRoutePrefetchWorker @AssistedInject constructor(
             // Возвращаем результат загрузки маршрутов (основная операция)
             return loadResult.fold(
                 onSuccess = {
-                    Result.success()
+                    ListenableWorker.Result.success()
                 },
                 onFailure = {
                     // Ошибка сети/сервера — повтор через завтра в 6:00 по расписанию
-                    Result.retry()
+                    ListenableWorker.Result.retry()
                 }
             )
         } catch (e: Exception) {
-            Result.retry()
+            ListenableWorker.Result.retry()
         }
     }
 }

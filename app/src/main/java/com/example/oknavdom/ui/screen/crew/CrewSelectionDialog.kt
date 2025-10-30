@@ -120,6 +120,7 @@ fun CrewSelectionDialog(
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 private fun DriverDropdown(
     availableDrivers: List<CrewMember>,
     selectedDriver: CrewMember?,

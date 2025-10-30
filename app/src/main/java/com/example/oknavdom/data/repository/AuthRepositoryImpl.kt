@@ -1013,6 +1013,10 @@ class AuthRepositoryImpl @Inject constructor(
 
     override suspend fun saveSelectedCrew(selectedCrewIds: List<String>): Result<Unit> {
         return withContext(Dispatchers.IO) {
+            // Объявляем переменные вне try блока для использования в catch
+            var driverLogin: String? = null
+            var currentDate: String? = null
+            
             try {
                 // Проверяем авторизацию
                 val isLoggedIn = prefs.getBoolean("is_logged_in", false)
@@ -1021,12 +1025,12 @@ class AuthRepositoryImpl @Inject constructor(
                 }
 
                 // Получаем логин водителя
-                val driverLogin = prefs.getString("driver_login", null)
+                driverLogin = prefs.getString("driver_login", null)
                     ?: credentialsManager.getSavedLogin()
                     ?: return@withContext Result.failure(Exception("Логин водителя не найден"))
 
                 // Получаем текущую дату в формате dd.MM.yyyy
-                val currentDate = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault())
+                currentDate = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault())
                     .format(java.util.Date())
 
                 // Проверяем наличие интернета
@@ -1097,11 +1101,22 @@ class AuthRepositoryImpl @Inject constructor(
                 android.util.Log.e("AuthRepository", "Ошибка сохранения экипажа", exception)
                 
                 // При исключении сохраняем запрос для повторной попытки
-                android.util.Log.d("AuthRepository", "Исключение при отправке, сохраняем запрос для повторной попытки")
-                pendingRequestRepository.addPendingRequest(
-                    type = PendingRequestType.SAVE_CREW,
-                    orderNames = "${selectedCrewIds.joinToString(",")}|$driverLogin|$currentDate"
-                )
+                // Если переменные не были инициализированы, получаем их заново
+                if (driverLogin == null) {
+                    driverLogin = prefs.getString("driver_login", null) ?: credentialsManager.getSavedLogin()
+                }
+                if (currentDate == null) {
+                    currentDate = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault())
+                        .format(java.util.Date())
+                }
+                
+                if (driverLogin != null && currentDate != null) {
+                    android.util.Log.d("AuthRepository", "Исключение при отправке, сохраняем запрос для повторной попытки")
+                    pendingRequestRepository.addPendingRequest(
+                        type = PendingRequestType.SAVE_CREW,
+                        orderNames = "${selectedCrewIds.joinToString(",")}|$driverLogin|$currentDate"
+                    )
+                }
                 
                 return@withContext Result.failure(exception)
             }
