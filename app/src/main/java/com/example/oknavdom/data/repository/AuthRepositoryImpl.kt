@@ -970,6 +970,12 @@ class AuthRepositoryImpl @Inject constructor(
                 val response = authApiService.getUserList(request)
 
                 android.util.Log.d("AuthRepository", "Crew members response code: ${response.code()}")
+                try {
+                    android.util.Log.d("AuthRepository", "Crew members raw body: ${response.body()}")
+                } catch (_: Exception) { }
+                try {
+                    android.util.Log.d("AuthRepository", "Crew members error body: ${response.errorBody()?.string()}")
+                } catch (_: Exception) { }
 
                 if (response.isSuccessful) {
                     val responseBody = response.body()
@@ -988,7 +994,7 @@ class AuthRepositoryImpl @Inject constructor(
                         // Сохраняем список грузчиков локально
                         saveCrewMembersLocally(crewMembers)
                         
-                        android.util.Log.d("AuthRepository", "Crew members saved locally: ${crewMembers.size} members")
+                        android.util.Log.d("AuthRepository", "Crew members saved locally: ${crewMembers.size} members; first: ${crewMembers.firstOrNull()}")
                         Result.success(crewMembers)
                     } else {
                         android.util.Log.e("AuthRepository", "Crew members list is empty or null")

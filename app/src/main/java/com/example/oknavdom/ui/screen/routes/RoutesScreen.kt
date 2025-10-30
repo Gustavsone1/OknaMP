@@ -142,17 +142,27 @@ fun RoutesScreen(
                     result.fold(
                         onSuccess = { crewMembers ->
                             availableDrivers = crewMembers
+                            if (availableDrivers.isEmpty()) {
+                                android.util.Log.w("RoutesScreen", "Список грузчиков пуст после загрузки")
+                                Toast.makeText(context, "Список грузчиков пуст", Toast.LENGTH_SHORT).show()
+                            }
                             isLoadingCrew = false
                         },
                         onFailure = { error ->
                             // Если ошибка, попробуем отдать кэш
                             availableDrivers = authRepository.getSavedCrewMembers()
+                            if (availableDrivers.isEmpty()) {
+                                Toast.makeText(context, "Не удалось загрузить список грузчиков", Toast.LENGTH_LONG).show()
+                            }
                             isLoadingCrew = false
                             android.util.Log.e("RoutesScreen", "Ошибка загрузки грузчиков", error)
                         }
                     )
                 } catch (e: Exception) {
                     availableDrivers = authRepository.getSavedCrewMembers()
+                    if (availableDrivers.isEmpty()) {
+                        Toast.makeText(context, "Ошибка загрузки грузчиков: ${e.message}", Toast.LENGTH_LONG).show()
+                    }
                     isLoadingCrew = false
                     android.util.Log.e("RoutesScreen", "Исключение при загрузке грузчиков", e)
                 }
