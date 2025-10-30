@@ -1241,6 +1241,28 @@ class AuthRepositoryImpl @Inject constructor(
         }
     }
 
+    override fun saveCrewSelectionLocal(routeDate: String, selectedCrewIds: List<String>) {
+        try {
+            // Храним выбранных грузчиков по ключу, зависящему от даты маршрута
+            prefs.edit()
+                .putString("crew_selected_ids_$routeDate", selectedCrewIds.joinToString(","))
+                .apply()
+            android.util.Log.d("AuthRepository", "Crew selection saved locally for $routeDate: ${selectedCrewIds.joinToString()}")
+        } catch (e: Exception) {
+            android.util.Log.e("AuthRepository", "Ошибка сохранения выбора экипажа локально", e)
+        }
+    }
+
+    override fun getCrewSelectionLocal(routeDate: String): List<String> {
+        return try {
+            val raw = prefs.getString("crew_selected_ids_$routeDate", null) ?: return emptyList()
+            raw.split(',').map { it.trim() }.filter { it.isNotBlank() }
+        } catch (e: Exception) {
+            android.util.Log.e("AuthRepository", "Ошибка чтения выбора экипажа локально", e)
+            emptyList()
+        }
+    }
+
     private fun saveCrewMembersLocally(crewMembers: List<CrewMember>) {
         try {
             val editor = prefs.edit()

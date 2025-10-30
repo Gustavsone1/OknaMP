@@ -169,6 +169,19 @@ fun RoutesScreen(
             }
         }
     }
+
+    // При открытии диалога — подставляем ранее сохранённый выбор для выбранной даты
+    LaunchedEffect(showCrewDialog, availableDrivers, selectedDate) {
+        if (showCrewDialog && availableDrivers.isNotEmpty()) {
+            val savedIds = authRepository.getCrewSelectionLocal(selectedDate)
+            if (savedIds.isNotEmpty()) {
+                val first = savedIds.getOrNull(0)
+                val second = savedIds.getOrNull(1)
+                selectedDriver1 = availableDrivers.firstOrNull { it.id == first }
+                selectedDriver2 = availableDrivers.firstOrNull { it.id == second }
+            }
+        }
+    }
     
     // Launcher для камеры для фотографирования акта
     val cameraLauncher = rememberLauncherForActivityResult(
@@ -675,6 +688,8 @@ fun RoutesScreen(
                 
                 // Сохраняем выбранный экипаж в 1С
                 val selectedCrewIds = listOfNotNull(driver1?.id, driver2?.id)
+                // Сохраняем локально per date сразу, чтобы при повторном входе показать выбранных
+                authRepository.saveCrewSelectionLocal(selectedDate, selectedCrewIds)
                 if (selectedCrewIds.isNotEmpty()) {
                     coroutineScope.launch {
                         try {

@@ -33,6 +33,8 @@ interface AuthRepository {
     suspend fun getUserList(): Result<List<CrewMember>>
     suspend fun saveSelectedCrew(selectedCrewIds: List<String>): Result<Unit>
     fun getSavedCrewMembers(): List<CrewMember>
+    fun saveCrewSelectionLocal(routeDate: String, selectedCrewIds: List<String>)
+    fun getCrewSelectionLocal(routeDate: String): List<String>
     
     // Методы для работы с сохраненными учетными данными
     fun getSavedLogin(): String?
