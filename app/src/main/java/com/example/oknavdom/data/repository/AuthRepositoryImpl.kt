@@ -997,8 +997,26 @@ class AuthRepositoryImpl @Inject constructor(
                         android.util.Log.d("AuthRepository", "Crew members saved locally: ${crewMembers.size} members; first: ${crewMembers.firstOrNull()}")
                         Result.success(crewMembers)
                     } else {
-                        android.util.Log.e("AuthRepository", "Crew members list is empty or null")
-                        // Если список пуст, возвращаем сохраненный список
+                        android.util.Log.w("AuthRepository", "Crew members list is empty or null. Trying RAW fallback parse...")
+                        // РЕЗЕРВНЫЙ ПАРСИНГ СЫРОГО ОТВЕТА
+                        try {
+                            val rawResponse = authApiService.getUserListRaw(request)
+                            if (rawResponse.isSuccessful) {
+                                val rawString = rawResponse.body()?.string()
+                                android.util.Log.d("AuthRepository", "RAW crew response: $rawString")
+                                val parsed = parseCrewMembersRaw(rawString)
+                                if (parsed.isNotEmpty()) {
+                                    saveCrewMembersLocally(parsed)
+                                    android.util.Log.d("AuthRepository", "Crew members parsed from RAW: ${parsed.size}")
+                                    return@withContext Result.success(parsed)
+                                }
+                            } else {
+                                android.util.Log.e("AuthRepository", "RAW crew HTTP error: ${rawResponse.code()} ${rawResponse.errorBody()?.string()}")
+                            }
+                        } catch (e: Exception) {
+                            android.util.Log.e("AuthRepository", "RAW parse failed", e)
+                        }
+                        // Если не получилось, возвращаем сохраненный список
                         Result.success(getSavedCrewMembers())
                     }
                 } else {
@@ -1015,6 +1033,65 @@ class AuthRepositoryImpl @Inject constructor(
                 Result.success(getSavedCrewMembers())
             }
         }
+    }
+
+    // Пытаемся распарсить различные варианты сырых ответов 1С
+    private fun parseCrewMembersRaw(raw: String?): List<CrewMember> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            // Вариант 1: чистый JSON-массив объектов [{"id":"..","name":"..","phone":".."}, ...]
+            val json = org.json.JSONArray(raw)
+            (0 until json.length()).mapNotNull { i ->
+                val obj = json.optJSONObject(i)
+                if (obj != null) {
+                    val id = obj.optString("id").ifBlank { obj.optString("guid") }
+                    val name = obj.optString("name").ifBlank { obj.optString("fio") }
+                    val phone = obj.optString("phone")
+                    if (id.isNotBlank() && name.isNotBlank()) CrewMember(id, name, phone ?: "") else null
+                } else {
+                    // Вариант 2: элемент — строка "GUID|ФИО|Телефон"
+                    val asStr = json.optString(i)
+                    parseCrewLine(asStr)
+                }
+            }
+        } catch (_: Exception) {
+            // Вариант 3: объект { data: [...]} или строковый массив через \n
+            try {
+                val obj = org.json.JSONObject(raw)
+                if (obj.has("data")) {
+                    val arr = obj.optJSONArray("data") ?: return emptyList()
+                    (0 until arr.length()).mapNotNull { i ->
+                        val item = arr.opt(i)
+                        when (item) {
+                            is org.json.JSONObject -> {
+                                val id = item.optString("id").ifBlank { item.optString("guid") }
+                                val name = item.optString("name").ifBlank { item.optString("fio") }
+                                val phone = item.optString("phone")
+                                if (id.isNotBlank() && name.isNotBlank()) CrewMember(id, name, phone ?: "") else null
+                            }
+                            is String -> parseCrewLine(item)
+                            else -> null
+                        }
+                    }
+                } else emptyList()
+            } catch (_: Exception) {
+                // Вариант 4: список строк
+                raw.split('\n', '\r', ';')
+                    .mapNotNull { parseCrewLine(it.trim()) }
+            }
+        }
+    }
+
+    private fun parseCrewLine(line: String?): CrewMember? {
+        if (line.isNullOrBlank()) return null
+        val parts = line.split('|')
+        if (parts.size >= 2) {
+            val id = parts[0].trim()
+            val name = parts[1].trim()
+            val phone = parts.getOrNull(2)?.trim() ?: ""
+            if (id.isNotBlank() && name.isNotBlank()) return CrewMember(id, name, phone)
+        }
+        return null
     }
 
     override suspend fun saveSelectedCrew(selectedCrewIds: List<String>): Result<Unit> {
