@@ -130,13 +130,43 @@ private fun DriverDropdown(
     var searchText by remember { mutableStateOf("") }
     var isExpanded by remember { mutableStateOf(false) }
     
+    // Нормализуем текст для поиска: приводим к нижнему регистру, убираем пробелы
+    // и приводим визуально похожие латинские буквы к кириллице, чтобы
+    // ввод "A" находил имена на "А", и т.п.
+    fun normalize(value: String): String {
+        if (value.isEmpty()) return value
+        val map = mapOf(
+            // Латиница -> Кириллица (визуально похожие)
+            'A' to 'А', 'a' to 'а',
+            'B' to 'В', 'b' to 'в',
+            'C' to 'С', 'c' to 'с',
+            'E' to 'Е', 'e' to 'е',
+            'H' to 'Н', 'h' to 'н',
+            'K' to 'К', 'k' to 'к',
+            'M' to 'М', 'm' to 'м',
+            'O' to 'О', 'o' to 'о',
+            'P' to 'Р', 'p' to 'р',
+            'T' to 'Т', 't' to 'т',
+            'X' to 'Х', 'x' to 'х',
+            'Y' to 'У', 'y' to 'у'
+        )
+        val replaced = buildString(value.length) {
+            value.forEach { ch ->
+                append(map[ch] ?: ch)
+            }
+        }
+        return replaced.lowercase().replace(" ", "")
+    }
+    
     // Фильтруем список по введенному тексту (поиск по ФИО)
     val filteredDrivers = remember(searchText, availableDrivers) {
         if (searchText.isBlank()) {
             availableDrivers
         } else {
+            val q = normalize(searchText)
             availableDrivers.filter { driver ->
-                driver.name.contains(searchText, ignoreCase = true)
+                val n = normalize(driver.name)
+                n.startsWith(q) || n.contains(q)
             }
         }
     }
