@@ -41,15 +41,26 @@ class RoutesViewModel @Inject constructor(
                 if (isConnected) {
                     // При появлении интернета запускаем синхронизацию
                     syncManager.triggerImmediateSync()
+                    // Обновляем статус отправки фото после синхронизации
+                    kotlinx.coroutines.delay(2000) // Даем время на синхронизацию
+                    updatePhotoSentStatus()
                 }
             }
         }
         
-        // Мониторим количество отложенных запросов
+        // Мониторим количество отложенных запросов и обновляем статус фото
         viewModelScope.launch {
+            var previousPendingCount = 0
             while (true) {
                 val pendingCount = syncManager.getPendingRequestsCount()
                 _uiState.value = _uiState.value.copy(pendingSyncCount = pendingCount)
+                
+                // Если количество pending requests уменьшилось, проверяем статус отправки фото
+                if (pendingCount < previousPendingCount) {
+                    updatePhotoSentStatus()
+                }
+                previousPendingCount = pendingCount
+                
                 kotlinx.coroutines.delay(5000) // Проверяем каждые 5 секунд
             }
         }
@@ -429,11 +440,14 @@ class RoutesViewModel @Inject constructor(
                     .onSuccess {
                         android.util.Log.d("RoutesViewModel", "Фото акта успешно отправлено в 1С")
                         
-                        // Отмечаем заказ как отправленный
+                        // Статус отправки уже сохранен в AuthRepository.setFile
+                        // Обновляем UI для отображения галочки
                         markOrderPhotoAsSent(orderId)
                     }
                     .onFailure { exception ->
                         android.util.Log.e("RoutesViewModel", "Ошибка отправки фото акта в 1С", exception)
+                        // Если нет интернета, запрос сохранен в очередь и будет отправлен позже
+                        // Галочка появится после успешной отправки через синхронизацию
                     }
             } catch (exception: Exception) {
                 android.util.Log.e("RoutesViewModel", "Ошибка при отправке фото акта в 1С", exception)
@@ -458,6 +472,41 @@ class RoutesViewModel @Inject constructor(
         val updatedAllOrders = currentState.sortedOrders.map { orderWithInfo ->
             if (orderWithInfo.order.id == orderId) {
                 val updatedOrder = orderWithInfo.order.copy(photoSent = true)
+                orderWithInfo.copy(order = updatedOrder)
+            } else {
+                orderWithInfo
+            }
+        }
+        
+        _uiState.value = currentState.copy(
+            sortedStops = updatedStops,
+            sortedOrders = updatedAllOrders
+        )
+    }
+    
+    /**
+     * Обновляет статус отправки фото для всех заказов в текущем состоянии
+     * Вызывается после успешной синхронизации pending requests
+     */
+    private fun updatePhotoSentStatus() {
+        val currentState = _uiState.value
+        val updatedStops = currentState.sortedStops.map { stopWithInfo ->
+            val updatedOrders = stopWithInfo.orders.map { orderWithInfo ->
+                val photoSent = authRepository.isPhotoSent(orderWithInfo.order.id)
+                if (orderWithInfo.order.photoSent != photoSent) {
+                    val updatedOrder = orderWithInfo.order.copy(photoSent = photoSent)
+                    orderWithInfo.copy(order = updatedOrder)
+                } else {
+                    orderWithInfo
+                }
+            }
+            stopWithInfo.copy(orders = updatedOrders)
+        }
+        
+        val updatedAllOrders = currentState.sortedOrders.map { orderWithInfo ->
+            val photoSent = authRepository.isPhotoSent(orderWithInfo.order.id)
+            if (orderWithInfo.order.photoSent != photoSent) {
+                val updatedOrder = orderWithInfo.order.copy(photoSent = photoSent)
                 orderWithInfo.copy(order = updatedOrder)
             } else {
                 orderWithInfo
@@ -577,21 +626,28 @@ class RoutesViewModel @Inject constructor(
                         order.deliveryend
                     )
                     
+                    // Проверяем, было ли отправлено фото акта для этого заказа
+                    val photoSent = authRepository.isPhotoSent(order.id)
+                    
                     OrderWithInfo(
-                        order = order,
+                        order = order.copy(photoSent = photoSent),
                         address = stop.address,
                         deliveryTime = stop.deliveryTime,
                         status = orderStatus,
                         routePosition = stopPosition * 1000 + orderIndex // Присваиваем позицию в маршруте
                     )
                 }
+                val sortedOrdersWithInfo = ordersWithInfo.sortedWith(
+                    compareBy<OrderWithInfo> { orderStatusSortWeight(it.status) }
+                        .thenBy { it.routePosition }
+                )
                 
                 // Вычисляем статус остановки на основе заказов и статуса остановки из 1С
                 val stopStatus = when {
                     stop.enddelivery -> OrderStatus.DELIVERED // Если остановка помечена как завершенная в 1С
-                    ordersWithInfo.all { it.status == OrderStatus.DELIVERED } -> OrderStatus.DELIVERED
-                    ordersWithInfo.any { it.status in listOf(OrderStatus.CANCELLED, OrderStatus.POSTPONED, OrderStatus.CUSTOMER_ABSENT, OrderStatus.WRONG_ADDRESS) } -> OrderStatus.CANCELLED
-                    ordersWithInfo.any { it.status == OrderStatus.IN_PROGRESS } -> OrderStatus.IN_PROGRESS
+                    sortedOrdersWithInfo.all { it.status == OrderStatus.DELIVERED } -> OrderStatus.DELIVERED
+                    sortedOrdersWithInfo.any { it.status in listOf(OrderStatus.CANCELLED, OrderStatus.POSTPONED, OrderStatus.CUSTOMER_ABSENT, OrderStatus.WRONG_ADDRESS) } -> OrderStatus.CANCELLED
+                    sortedOrdersWithInfo.any { it.status == OrderStatus.IN_PROGRESS } -> OrderStatus.IN_PROGRESS
                     else -> OrderStatus.PENDING
                 }
                 
@@ -616,7 +672,7 @@ class RoutesViewModel @Inject constructor(
                 allStopsWithInfo.add(
                     StopWithInfo(
                         stop = stopWithCustomerInfo,
-                        orders = ordersWithInfo,
+                        orders = sortedOrdersWithInfo,
                         stopPosition = stopPosition++,
                         status = stopStatus
                     )
@@ -624,7 +680,32 @@ class RoutesViewModel @Inject constructor(
             }
         }
         
-        return allStopsWithInfo
+        return allStopsWithInfo.sortedWith(
+            compareBy<StopWithInfo> { stopStatusSortWeight(it.status) }
+                .thenBy { it.stopPosition }
+        )
+    }
+
+    private fun orderStatusSortWeight(status: OrderStatus): Int {
+        return when (status) {
+            OrderStatus.DELIVERED,
+            OrderStatus.CANCELLED,
+            OrderStatus.POSTPONED,
+            OrderStatus.CUSTOMER_ABSENT,
+            OrderStatus.WRONG_ADDRESS -> 1
+            else -> 0
+        }
+    }
+
+    private fun stopStatusSortWeight(status: OrderStatus): Int {
+        return when (status) {
+            OrderStatus.DELIVERED -> 2
+            OrderStatus.CANCELLED,
+            OrderStatus.POSTPONED,
+            OrderStatus.CUSTOMER_ABSENT,
+            OrderStatus.WRONG_ADDRESS -> 1
+            else -> 0
+        }
     }
     
     private fun calculateOrderStatistics(orders: List<OrderWithInfo>): OrderStatistics {

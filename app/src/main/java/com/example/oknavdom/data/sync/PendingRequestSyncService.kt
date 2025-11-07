@@ -11,6 +11,7 @@ import com.example.oknavdom.domain.model.AddServiceRequest
 import com.example.oknavdom.domain.model.DeleteServiceRequest
 import com.example.oknavdom.domain.model.SaveUsersRequest
 import com.example.oknavdom.domain.repository.PendingRequestRepository
+import com.example.oknavdom.domain.repository.AuthRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -20,7 +21,8 @@ import javax.inject.Singleton
 class PendingRequestSyncService @Inject constructor(
     private val pendingRequestRepository: PendingRequestRepository,
     private val authApiService: AuthApiService,
-    private val networkUtils: NetworkUtils
+    private val networkUtils: NetworkUtils,
+    private val authRepository: AuthRepository
 ) {
     
     suspend fun syncPendingRequests(): Boolean = withContext(Dispatchers.IO) {
@@ -121,6 +123,8 @@ class PendingRequestSyncService @Inject constructor(
                                     
                                     if (response.isSuccessful) {
                                         android.util.Log.d("PendingRequestSyncService", "Запрос отправки файла успешно отправлен: ${request.id}")
+                                        // Сохраняем статус отправки фото
+                                        authRepository.markPhotoAsSent(orderName)
                                         pendingRequestRepository.deletePendingRequest(request.id)
                                     } else {
                                         android.util.Log.e("PendingRequestSyncService", "Ошибка отправки запроса файла ${request.id}: ${response.code()}")

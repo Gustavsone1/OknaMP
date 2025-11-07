@@ -110,9 +110,10 @@ abstract class AppModule {
         fun providePendingRequestSyncService(
             pendingRequestRepository: PendingRequestRepository,
             authApiService: AuthApiService,
-            networkUtils: NetworkUtils
+            networkUtils: NetworkUtils,
+            authRepository: AuthRepository
         ): PendingRequestSyncService {
-            return PendingRequestSyncService(pendingRequestRepository, authApiService, networkUtils)
+            return PendingRequestSyncService(pendingRequestRepository, authApiService, networkUtils, authRepository)
         }
 
         @Provides

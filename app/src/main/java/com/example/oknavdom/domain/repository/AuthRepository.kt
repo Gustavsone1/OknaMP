@@ -41,4 +41,8 @@ interface AuthRepository {
     fun getSavedPassword(): String?
     fun hasSavedCredentials(): Boolean
     fun clearSavedCredentials()
+    
+    // Методы для работы со статусом отправки фото акта
+    fun markPhotoAsSent(orderId: String)
+    fun isPhotoSent(orderId: String): Boolean
 }

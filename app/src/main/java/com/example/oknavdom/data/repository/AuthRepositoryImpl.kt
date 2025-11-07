@@ -642,6 +642,8 @@ class AuthRepositoryImpl @Inject constructor(
                 
                 if (response.isSuccessful) {
                     android.util.Log.d("AuthRepository", "File sent successfully")
+                    // Сохраняем статус отправки фото
+                    markPhotoAsSent(orderName)
                     Result.success(Unit)
                 } else {
                     val errorBody = response.errorBody()?.string() ?: "Unknown error"
@@ -1296,6 +1298,26 @@ class AuthRepositoryImpl @Inject constructor(
 
     override fun clearSavedCredentials() {
         credentialsManager.clearCredentials()
+    }
+    
+    override fun markPhotoAsSent(orderId: String) {
+        try {
+            prefs.edit()
+                .putBoolean("photo_sent_$orderId", true)
+                .apply()
+            android.util.Log.d("AuthRepository", "Фото акта отмечено как отправленное для заказа: $orderId")
+        } catch (e: Exception) {
+            android.util.Log.e("AuthRepository", "Ошибка сохранения статуса отправки фото", e)
+        }
+    }
+    
+    override fun isPhotoSent(orderId: String): Boolean {
+        return try {
+            prefs.getBoolean("photo_sent_$orderId", false)
+        } catch (e: Exception) {
+            android.util.Log.e("AuthRepository", "Ошибка проверки статуса отправки фото", e)
+            false
+        }
     }
     
     /**
