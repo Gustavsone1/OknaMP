@@ -250,3 +250,23 @@ data class SaveUsersResponse(
     val result: Boolean, // Успешность операции
     val message: String? = null // Сообщение от сервера (опционально)
 )
+
+// Модели для работы с временем начала/конца маршрута
+data class SetTimeOutRequest(
+    val name: String = "settimeout", // Вид операции - начало маршрута
+    val username: String, // Логин водителя
+    val time: String, // Время выезда (формат: HH:mm)
+    val dt: String // Дата маршрута (формат: dd.MM.yyyy)
+)
+
+data class SetTimeInRequest(
+    val name: String = "settimein", // Вид операции - конец маршрута
+    val username: String, // Логин водителя
+    val time: String, // Время окончания (формат: HH:mm)
+    val dt: String // Дата маршрута (формат: dd.MM.yyyy)
+)
+
+data class SetTimeResponse(
+    val result: Boolean, // Успешность операции
+    val message: String? = null // Сообщение от сервера (опционально)
+)

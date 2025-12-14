@@ -45,4 +45,12 @@ interface AuthRepository {
     // Методы для работы со статусом отправки фото акта
     fun markPhotoAsSent(orderId: String)
     fun isPhotoSent(orderId: String): Boolean
+    
+    // Методы для работы с временем начала/конца маршрута
+    suspend fun setRouteStartTime(time: String, routeDate: String): Result<Unit>
+    suspend fun setRouteEndTime(time: String, routeDate: String): Result<Unit>
+    fun isRouteStartTimeSent(routeDate: String): Boolean
+    fun isRouteEndTimeSent(routeDate: String): Boolean
+    fun getRouteStartTime(routeDate: String): String?
+    fun getRouteEndTime(routeDate: String): String?
 }

@@ -111,6 +111,24 @@ fun RoutesScreen(
     var selectedDriver1 by remember { mutableStateOf<CrewMember?>(null) }
     var selectedDriver2 by remember { mutableStateOf<CrewMember?>(null) }
     
+    // Состояние для диалога времени маршрута
+    var showRouteTimeDialog by remember { mutableStateOf(false) }
+    var isRouteStartTime by remember { mutableStateOf(true) } // true = начало, false = конец
+    var selectedHour by remember { mutableStateOf(8) }
+    var selectedMinute by remember { mutableStateOf(0) }
+    
+    // Состояние для отслеживания отправленного времени маршрута
+    val isRouteStartSent = remember(selectedDate) { viewModel.authRepository.isRouteStartTimeSent(selectedDate) }
+    val isRouteEndSent = remember(selectedDate) { viewModel.authRepository.isRouteEndTimeSent(selectedDate) }
+    val savedStartTime = remember(selectedDate) { viewModel.authRepository.getRouteStartTime(selectedDate) }
+    val savedEndTime = remember(selectedDate) { viewModel.authRepository.getRouteEndTime(selectedDate) }
+    
+    // Динамическое состояние для обновления UI после отправки времени
+    var routeStartSentState by remember(selectedDate) { mutableStateOf(isRouteStartSent) }
+    var routeEndSentState by remember(selectedDate) { mutableStateOf(isRouteEndSent) }
+    var startTimeState by remember(selectedDate) { mutableStateOf(savedStartTime) }
+    var endTimeState by remember(selectedDate) { mutableStateOf(savedEndTime) }
+    
     // Состояние для диалога спецификации
     var showSpecificationDialog by remember { mutableStateOf(false) }
     
@@ -433,7 +451,22 @@ fun RoutesScreen(
                             drawerState.close()
                         }
                         showCrewDialog = true
-                    }
+                    },
+                    onSetRouteTime = { isStart ->
+                        coroutineScope.launch {
+                            drawerState.close()
+                        }
+                        isRouteStartTime = isStart
+                        // Устанавливаем текущее время как начальное значение
+                        val calendar = java.util.Calendar.getInstance()
+                        selectedHour = calendar.get(java.util.Calendar.HOUR_OF_DAY)
+                        selectedMinute = calendar.get(java.util.Calendar.MINUTE)
+                        showRouteTimeDialog = true
+                    },
+                    isRouteStartSent = routeStartSentState,
+                    isRouteEndSent = routeEndSentState,
+                    savedStartTime = startTimeState,
+                    savedEndTime = endTimeState
                 )
             }
         }
@@ -727,6 +760,66 @@ fun RoutesScreen(
             },
             onDriver1Selected = { selectedDriver1 = it },
             onDriver2Selected = { selectedDriver2 = it }
+        )
+    }
+    
+    // Диалог для выбора времени маршрута
+    if (showRouteTimeDialog) {
+        RouteTimePickerDialog(
+            isStartTime = isRouteStartTime,
+            initialHour = selectedHour,
+            initialMinute = selectedMinute,
+            onDismiss = { showRouteTimeDialog = false },
+            onTimeSelected = { hour, minute ->
+                showRouteTimeDialog = false
+                val timeString = String.format("%02d:%02d", hour, minute)
+                
+                coroutineScope.launch {
+                    try {
+                        val result = if (isRouteStartTime) {
+                            authRepository.setRouteStartTime(timeString, selectedDate)
+                        } else {
+                            authRepository.setRouteEndTime(timeString, selectedDate)
+                        }
+                        
+                        result.fold(
+                            onSuccess = {
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.time_sent_success),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                
+                                // Обновляем состояние UI
+                                if (isRouteStartTime) {
+                                    routeStartSentState = true
+                                    startTimeState = timeString
+                                } else {
+                                    routeEndSentState = true
+                                    endTimeState = timeString
+                                }
+                                
+                                android.util.Log.d("RoutesScreen", "Route time sent successfully: $timeString (isStart: $isRouteStartTime)")
+                            },
+                            onFailure = { error ->
+                                Toast.makeText(
+                                    context,
+                                    "${context.getString(R.string.time_sent_error)}: ${error.message}",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                                android.util.Log.e("RoutesScreen", "Ошибка отправки времени маршрута", error)
+                            }
+                        )
+                    } catch (e: Exception) {
+                        Toast.makeText(
+                            context,
+                            "${context.getString(R.string.time_sent_error)}: ${e.message}",
+                            Toast.LENGTH_LONG
+                        ).show()
+                        android.util.Log.e("RoutesScreen", "Исключение при отправке времени маршрута", e)
+                    }
+                }
+            }
         )
     }
     
@@ -1171,7 +1264,12 @@ private fun StatusDropdown(
 private fun DrawerContent(
     onLogout: () -> Unit,
     onChangeDate: () -> Unit,
-    onSetCrew: () -> Unit
+    onSetCrew: () -> Unit,
+    onSetRouteTime: (isStart: Boolean) -> Unit,
+    isRouteStartSent: Boolean,
+    isRouteEndSent: Boolean,
+    savedStartTime: String?,
+    savedEndTime: String?
 ) {
     Column(
         modifier = Modifier
@@ -1199,6 +1297,66 @@ private fun DrawerContent(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(stringResource(R.string.set_crew))
+        }
+        
+        // Кнопка "Начало маршрута" или "Конец маршрута" в зависимости от состояния
+        if (!isRouteStartSent) {
+            // Если начало не отправлено - показываем кнопку "Начало маршрута"
+            Button(
+                onClick = { onSetRouteTime(true) },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary
+                )
+            ) {
+                Text(stringResource(R.string.route_start_time))
+            }
+        } else if (!isRouteEndSent) {
+            // Если начало отправлено, но конец нет - показываем информацию о начале и кнопку "Конец маршрута"
+            Column(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                // Показываем время начала
+                savedStartTime?.let { startTime ->
+                    Text(
+                        text = stringResource(R.string.route_started_at, startTime),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                }
+                
+                // Кнопка "Конец маршрута"
+                Button(
+                    onClick = { onSetRouteTime(false) },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondary
+                    )
+                ) {
+                    Text(stringResource(R.string.route_end_time))
+                }
+            }
+        } else {
+            // Если оба времени отправлены - показываем информацию
+            Column(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                savedStartTime?.let { startTime ->
+                    Text(
+                        text = stringResource(R.string.route_started_at, startTime),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                savedEndTime?.let { endTime ->
+                    Text(
+                        text = stringResource(R.string.route_ended_at, endTime),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+            }
         }
         
         // Кнопка "Выйти из аккаунта"
@@ -1318,6 +1476,171 @@ fun StatisticItem(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+}
+
+@Composable
+private fun RouteTimePickerDialog(
+    isStartTime: Boolean,
+    initialHour: Int,
+    initialMinute: Int,
+    onDismiss: () -> Unit,
+    onTimeSelected: (hour: Int, minute: Int) -> Unit
+) {
+    var selectedHour by remember { mutableStateOf(initialHour) }
+    var selectedMinute by remember { mutableStateOf(initialMinute) }
+    
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true
+        )
+    ) {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            shape = MaterialTheme.shapes.large
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // Заголовок
+                Text(
+                    text = if (isStartTime) 
+                        stringResource(R.string.route_start_time) 
+                    else 
+                        stringResource(R.string.route_end_time),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                
+                Text(
+                    text = stringResource(R.string.select_time),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                
+                // Выбор времени
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Выбор часов
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        IconButton(
+                            onClick = { 
+                                selectedHour = if (selectedHour < 23) selectedHour + 1 else 0
+                            }
+                        ) {
+                            Text(
+                                text = "▲",
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        
+                        Text(
+                            text = String.format("%02d", selectedHour),
+                            style = MaterialTheme.typography.displayMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        
+                        IconButton(
+                            onClick = { 
+                                selectedHour = if (selectedHour > 0) selectedHour - 1 else 23
+                            }
+                        ) {
+                            Text(
+                                text = "▼",
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    
+                    // Разделитель
+                    Text(
+                        text = ":",
+                        style = MaterialTheme.typography.displayMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                    
+                    // Выбор минут
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        IconButton(
+                            onClick = { 
+                                selectedMinute = if (selectedMinute < 55) selectedMinute + 5 else 0
+                            }
+                        ) {
+                            Text(
+                                text = "▲",
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        
+                        Text(
+                            text = String.format("%02d", selectedMinute),
+                            style = MaterialTheme.typography.displayMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        
+                        IconButton(
+                            onClick = { 
+                                selectedMinute = if (selectedMinute > 0) selectedMinute - 5 else 55
+                            }
+                        ) {
+                            Text(
+                                text = "▼",
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+                
+                Spacer(modifier = Modifier.height(8.dp))
+                
+                // Кнопки
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                    
+                    Button(
+                        onClick = { onTimeSelected(selectedHour, selectedMinute) },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isStartTime) 
+                                MaterialTheme.colorScheme.primary 
+                            else 
+                                MaterialTheme.colorScheme.secondary
+                        )
+                    ) {
+                        Text(stringResource(R.string.send_time))
+                    }
+                }
+            }
+        }
     }
 }
 

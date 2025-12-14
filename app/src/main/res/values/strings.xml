@@ -83,4 +83,14 @@
     <!-- Navigation -->
     <string name="navigate_to_address">Навигация</string>
     <string name="open_in_yandex_maps">Открыть в Яндекс.Картах</string>
+    
+    <!-- Route Time -->
+    <string name="route_start_time">Начало маршрута</string>
+    <string name="route_end_time">Конец маршрута</string>
+    <string name="select_time">Выберите время</string>
+    <string name="send_time">Отправить</string>
+    <string name="time_sent_success">Время успешно отправлено</string>
+    <string name="time_sent_error">Ошибка отправки времени</string>
+    <string name="route_started_at">Начало: %s</string>
+    <string name="route_ended_at">Конец: %s</string>
 </resources>

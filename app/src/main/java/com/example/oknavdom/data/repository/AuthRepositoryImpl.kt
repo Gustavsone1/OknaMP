@@ -21,6 +21,8 @@ import com.example.oknavdom.domain.model.CrewMemberResponse
 import com.example.oknavdom.domain.model.GetUserListRequest
 import com.example.oknavdom.domain.model.SaveUsersRequest
 import com.example.oknavdom.domain.model.SaveUsersResponse
+import com.example.oknavdom.domain.model.SetTimeOutRequest
+import com.example.oknavdom.domain.model.SetTimeInRequest
 import com.example.oknavdom.domain.repository.AuthRepository
 import com.example.oknavdom.domain.repository.PendingRequestRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -1317,6 +1319,230 @@ class AuthRepositoryImpl @Inject constructor(
         } catch (e: Exception) {
             android.util.Log.e("AuthRepository", "Ошибка проверки статуса отправки фото", e)
             false
+        }
+    }
+    
+    // Методы для работы с временем начала/конца маршрута
+    override suspend fun setRouteStartTime(time: String, routeDate: String): Result<Unit> {
+        return withContext(Dispatchers.IO) {
+            try {
+                // Проверяем авторизацию
+                val isLoggedIn = prefs.getBoolean("is_logged_in", false)
+                if (!isLoggedIn) {
+                    return@withContext Result.failure(Exception("Водитель не авторизован"))
+                }
+
+                // Получаем логин водителя
+                val driverLogin = prefs.getString("driver_login", null)
+                    ?: credentialsManager.getSavedLogin()
+                    ?: return@withContext Result.failure(Exception("Логин водителя не найден"))
+
+                // Проверяем наличие интернета
+                if (!networkUtils.isNetworkAvailable()) {
+                    android.util.Log.d("AuthRepository", "Нет интернета, сохраняем время начала маршрута локально")
+                    // Сохраняем локально для последующей синхронизации
+                    saveRouteStartTimeLocally(routeDate, time)
+                    return@withContext Result.failure(Exception("Нет подключения к интернету. Данные сохранены локально."))
+                }
+
+                // Создаем запрос для установки времени начала маршрута
+                val request = SetTimeOutRequest(
+                    name = "settimeout",
+                    username = driverLogin,
+                    time = time,
+                    dt = routeDate
+                )
+
+                android.util.Log.d("AuthRepository", "=== SETTING ROUTE START TIME ===")
+                android.util.Log.d("AuthRepository", "Username: $driverLogin")
+                android.util.Log.d("AuthRepository", "Time: $time")
+                android.util.Log.d("AuthRepository", "Date: $routeDate")
+                android.util.Log.d("AuthRepository", "Request body: $request")
+
+                val response = authApiService.setTimeOut(request)
+
+                android.util.Log.d("AuthRepository", "Set route start time response code: ${response.code()}")
+
+                if (response.isSuccessful) {
+                    val responseBody = response.body()
+                    if (responseBody != null) {
+                        android.util.Log.d("AuthRepository", "Response result: ${responseBody.result}")
+                        android.util.Log.d("AuthRepository", "Response message: ${responseBody.message}")
+                        
+                        if (responseBody.result) {
+                            // Успешно отправлено - сохраняем локально
+                            saveRouteStartTimeLocally(routeDate, time)
+                            markRouteStartTimeSent(routeDate)
+                            android.util.Log.d("AuthRepository", "Route start time set successfully")
+                            return@withContext Result.success(Unit)
+                        } else {
+                            android.util.Log.e("AuthRepository", "Route start time not set: ${responseBody.message}")
+                            return@withContext Result.failure(Exception(responseBody.message ?: "Ошибка установки времени начала маршрута"))
+                        }
+                    } else {
+                        android.util.Log.e("AuthRepository", "Response body is null")
+                        return@withContext Result.failure(Exception("Пустой ответ от сервера"))
+                    }
+                } else {
+                    val errorBody = response.errorBody()?.string() ?: "Unknown error"
+                    android.util.Log.e("AuthRepository", "HTTP Error ${response.code()}: $errorBody")
+                    return@withContext Result.failure(Exception("Ошибка отправки времени: ${response.code()}"))
+                }
+            } catch (exception: Exception) {
+                android.util.Log.e("AuthRepository", "Ошибка установки времени начала маршрута", exception)
+                return@withContext Result.failure(exception)
+            }
+        }
+    }
+
+    override suspend fun setRouteEndTime(time: String, routeDate: String): Result<Unit> {
+        return withContext(Dispatchers.IO) {
+            try {
+                // Проверяем авторизацию
+                val isLoggedIn = prefs.getBoolean("is_logged_in", false)
+                if (!isLoggedIn) {
+                    return@withContext Result.failure(Exception("Водитель не авторизован"))
+                }
+
+                // Получаем логин водителя
+                val driverLogin = prefs.getString("driver_login", null)
+                    ?: credentialsManager.getSavedLogin()
+                    ?: return@withContext Result.failure(Exception("Логин водителя не найден"))
+
+                // Проверяем наличие интернета
+                if (!networkUtils.isNetworkAvailable()) {
+                    android.util.Log.d("AuthRepository", "Нет интернета, сохраняем время конца маршрута локально")
+                    saveRouteEndTimeLocally(routeDate, time)
+                    return@withContext Result.failure(Exception("Нет подключения к интернету. Данные сохранены локально."))
+                }
+
+                // Создаем запрос для установки времени конца маршрута
+                val request = SetTimeInRequest(
+                    name = "settimein",
+                    username = driverLogin,
+                    time = time,
+                    dt = routeDate
+                )
+
+                android.util.Log.d("AuthRepository", "=== SETTING ROUTE END TIME ===")
+                android.util.Log.d("AuthRepository", "Username: $driverLogin")
+                android.util.Log.d("AuthRepository", "Time: $time")
+                android.util.Log.d("AuthRepository", "Date: $routeDate")
+                android.util.Log.d("AuthRepository", "Request body: $request")
+
+                val response = authApiService.setTimeIn(request)
+
+                android.util.Log.d("AuthRepository", "Set route end time response code: ${response.code()}")
+
+                if (response.isSuccessful) {
+                    val responseBody = response.body()
+                    if (responseBody != null) {
+                        android.util.Log.d("AuthRepository", "Response result: ${responseBody.result}")
+                        android.util.Log.d("AuthRepository", "Response message: ${responseBody.message}")
+                        
+                        if (responseBody.result) {
+                            // Успешно отправлено - сохраняем локально
+                            saveRouteEndTimeLocally(routeDate, time)
+                            markRouteEndTimeSent(routeDate)
+                            android.util.Log.d("AuthRepository", "Route end time set successfully")
+                            return@withContext Result.success(Unit)
+                        } else {
+                            android.util.Log.e("AuthRepository", "Route end time not set: ${responseBody.message}")
+                            return@withContext Result.failure(Exception(responseBody.message ?: "Ошибка установки времени конца маршрута"))
+                        }
+                    } else {
+                        android.util.Log.e("AuthRepository", "Response body is null")
+                        return@withContext Result.failure(Exception("Пустой ответ от сервера"))
+                    }
+                } else {
+                    val errorBody = response.errorBody()?.string() ?: "Unknown error"
+                    android.util.Log.e("AuthRepository", "HTTP Error ${response.code()}: $errorBody")
+                    return@withContext Result.failure(Exception("Ошибка отправки времени: ${response.code()}"))
+                }
+            } catch (exception: Exception) {
+                android.util.Log.e("AuthRepository", "Ошибка установки времени конца маршрута", exception)
+                return@withContext Result.failure(exception)
+            }
+        }
+    }
+
+    override fun isRouteStartTimeSent(routeDate: String): Boolean {
+        return try {
+            prefs.getBoolean("route_start_sent_$routeDate", false)
+        } catch (e: Exception) {
+            android.util.Log.e("AuthRepository", "Ошибка проверки статуса отправки времени начала", e)
+            false
+        }
+    }
+
+    override fun isRouteEndTimeSent(routeDate: String): Boolean {
+        return try {
+            prefs.getBoolean("route_end_sent_$routeDate", false)
+        } catch (e: Exception) {
+            android.util.Log.e("AuthRepository", "Ошибка проверки статуса отправки времени конца", e)
+            false
+        }
+    }
+
+    override fun getRouteStartTime(routeDate: String): String? {
+        return try {
+            prefs.getString("route_start_time_$routeDate", null)
+        } catch (e: Exception) {
+            android.util.Log.e("AuthRepository", "Ошибка получения времени начала маршрута", e)
+            null
+        }
+    }
+
+    override fun getRouteEndTime(routeDate: String): String? {
+        return try {
+            prefs.getString("route_end_time_$routeDate", null)
+        } catch (e: Exception) {
+            android.util.Log.e("AuthRepository", "Ошибка получения времени конца маршрута", e)
+            null
+        }
+    }
+
+    private fun saveRouteStartTimeLocally(routeDate: String, time: String) {
+        try {
+            prefs.edit()
+                .putString("route_start_time_$routeDate", time)
+                .apply()
+            android.util.Log.d("AuthRepository", "Время начала маршрута сохранено локально: $time для даты $routeDate")
+        } catch (e: Exception) {
+            android.util.Log.e("AuthRepository", "Ошибка сохранения времени начала маршрута", e)
+        }
+    }
+
+    private fun saveRouteEndTimeLocally(routeDate: String, time: String) {
+        try {
+            prefs.edit()
+                .putString("route_end_time_$routeDate", time)
+                .apply()
+            android.util.Log.d("AuthRepository", "Время конца маршрута сохранено локально: $time для даты $routeDate")
+        } catch (e: Exception) {
+            android.util.Log.e("AuthRepository", "Ошибка сохранения времени конца маршрута", e)
+        }
+    }
+
+    private fun markRouteStartTimeSent(routeDate: String) {
+        try {
+            prefs.edit()
+                .putBoolean("route_start_sent_$routeDate", true)
+                .apply()
+            android.util.Log.d("AuthRepository", "Время начала маршрута отмечено как отправленное для даты $routeDate")
+        } catch (e: Exception) {
+            android.util.Log.e("AuthRepository", "Ошибка отметки времени начала как отправленного", e)
+        }
+    }
+
+    private fun markRouteEndTimeSent(routeDate: String) {
+        try {
+            prefs.edit()
+                .putBoolean("route_end_sent_$routeDate", true)
+                .apply()
+            android.util.Log.d("AuthRepository", "Время конца маршрута отмечено как отправленное для даты $routeDate")
+        } catch (e: Exception) {
+            android.util.Log.e("AuthRepository", "Ошибка отметки времени конца как отправленного", e)
         }
     }
     
