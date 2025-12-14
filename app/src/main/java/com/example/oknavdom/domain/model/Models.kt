@@ -267,6 +267,16 @@ data class SetTimeInRequest(
 )
 
 data class SetTimeResponse(
-    val result: Boolean, // Успешность операции
+    val result: Any? = null, // Успешность операции (может быть Boolean или String)
     val message: String? = null // Сообщение от сервера (опционально)
-)
+) {
+    // Функция для получения result как Boolean
+    fun isSuccess(): Boolean {
+        return when (result) {
+            is Boolean -> result
+            is String -> result.equals("true", ignoreCase = true)
+            is Number -> result.toInt() == 1
+            else -> false
+        }
+    }
+}

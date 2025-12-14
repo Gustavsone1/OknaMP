@@ -1366,10 +1366,16 @@ class AuthRepositoryImpl @Inject constructor(
                 if (response.isSuccessful) {
                     val responseBody = response.body()
                     if (responseBody != null) {
-                        android.util.Log.d("AuthRepository", "Response result: ${responseBody.result}")
+                        android.util.Log.d("AuthRepository", "Response result (raw): ${responseBody.result}")
+                        android.util.Log.d("AuthRepository", "Response result (isSuccess): ${responseBody.isSuccess()}")
                         android.util.Log.d("AuthRepository", "Response message: ${responseBody.message}")
                         
-                        if (responseBody.result) {
+                        // Проверяем успешность через isSuccess() или по сообщению
+                        val isSuccessful = responseBody.isSuccess() || 
+                            responseBody.message?.contains("добавлено", ignoreCase = true) == true ||
+                            responseBody.message?.contains("записано", ignoreCase = true) == true
+                        
+                        if (isSuccessful) {
                             // Успешно отправлено - сохраняем локально
                             saveRouteStartTimeLocally(routeDate, time)
                             markRouteStartTimeSent(routeDate)
@@ -1437,10 +1443,16 @@ class AuthRepositoryImpl @Inject constructor(
                 if (response.isSuccessful) {
                     val responseBody = response.body()
                     if (responseBody != null) {
-                        android.util.Log.d("AuthRepository", "Response result: ${responseBody.result}")
+                        android.util.Log.d("AuthRepository", "Response result (raw): ${responseBody.result}")
+                        android.util.Log.d("AuthRepository", "Response result (isSuccess): ${responseBody.isSuccess()}")
                         android.util.Log.d("AuthRepository", "Response message: ${responseBody.message}")
                         
-                        if (responseBody.result) {
+                        // Проверяем успешность через isSuccess() или по сообщению
+                        val isSuccessful = responseBody.isSuccess() || 
+                            responseBody.message?.contains("добавлено", ignoreCase = true) == true ||
+                            responseBody.message?.contains("записано", ignoreCase = true) == true
+                        
+                        if (isSuccessful) {
                             // Успешно отправлено - сохраняем локально
                             saveRouteEndTimeLocally(routeDate, time)
                             markRouteEndTimeSent(routeDate)
