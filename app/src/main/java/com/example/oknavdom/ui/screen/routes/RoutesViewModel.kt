@@ -28,22 +28,29 @@ class RoutesViewModel @Inject constructor(
     
     private val _uiState = MutableStateFlow(RoutesUiState())
     val uiState: StateFlow<RoutesUiState> = _uiState.asStateFlow()
-    
+
+    private var lastLoadedDate: String? = null
+
     init {
         // Инициализируем синхронизацию
         syncManager.initialize()
-        
+
         // Мониторим состояние сети
         viewModelScope.launch {
             networkUtils.getNetworkStateFlow().collect { isConnected ->
                 _uiState.value = _uiState.value.copy(isOnline = isConnected)
-                
+
                 if (isConnected) {
                     // При появлении интернета запускаем синхронизацию
                     syncManager.triggerImmediateSync()
                     // Обновляем статус отправки фото после синхронизации
                     kotlinx.coroutines.delay(2000) // Даем время на синхронизацию
                     updatePhotoSentStatus()
+                    // Если маршрут не загрузился из-за отсутствия сети — повторяем запрос
+                    val date = lastLoadedDate
+                    if (date != null && _uiState.value.error != null && _uiState.value.routes.isEmpty()) {
+                        loadRoutesForDate(date)
+                    }
                 }
             }
         }
@@ -67,6 +74,7 @@ class RoutesViewModel @Inject constructor(
     }
     
     fun loadRoutesForDate(date: String) {
+        lastLoadedDate = date
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null)
             
