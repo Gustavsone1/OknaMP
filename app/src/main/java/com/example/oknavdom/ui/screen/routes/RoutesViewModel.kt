@@ -41,15 +41,17 @@ class RoutesViewModel @Inject constructor(
                 _uiState.value = _uiState.value.copy(isOnline = isConnected)
 
                 if (isConnected) {
-                    // При появлении интернета запускаем синхронизацию
-                    syncManager.triggerImmediateSync()
-                    // Обновляем статус отправки фото после синхронизации
-                    kotlinx.coroutines.delay(2000) // Даем время на синхронизацию
+                    // 1. Синхронизируем pending requests и ждём завершения
+                    val syncOk = syncManager.syncAndAwait()
+                    // 2. Обновляем статус отправки фото
                     updatePhotoSentStatus()
-                    // Если маршрут не загрузился из-за отсутствия сети — повторяем запрос
+                    // 3. Обновляем маршрут только если sync прошёл и не осталось pending
                     val date = lastLoadedDate
-                    if (date != null && _uiState.value.error != null && _uiState.value.routes.isEmpty()) {
-                        loadRoutesForDate(date)
+                    if (syncOk && date != null) {
+                        val remainingPending = syncManager.getPendingRequestsCount()
+                        if (remainingPending == 0) {
+                            loadRoutesForDate(date)
+                        }
                     }
                 }
             }

@@ -20,10 +20,19 @@ class RouteRepositoryImpl @Inject constructor(
     private val prefs: SharedPreferences = context.getSharedPreferences("auth_prefs", Context.MODE_PRIVATE)
     
     override suspend fun getRoutes(date: String): Result<List<Route>> {
-        // Имитируем задержку сети (минимальная задержка для UX)
         delay(200)
 
-        // Попытка отдать кэш по выбранной дате (включая сегодня)
+        val isLoggedIn = prefs.getBoolean("is_logged_in", false)
+        if (!isLoggedIn) {
+            return Result.failure(Exception("Пользователь не авторизован"))
+        }
+
+        // Онлайн — всегда берём свежие данные с сервера (loadRoutesForDate обновит кэш)
+        if (networkUtils.isNetworkAvailable()) {
+            return authRepository.loadRoutesForDate(date)
+        }
+
+        // Офлайн — пробуем кэш по выбранной дате
         val cachedByDate = prefs.getString("routes_data_" + date, null)
         if (!cachedByDate.isNullOrEmpty()) {
             try {
@@ -36,42 +45,29 @@ class RouteRepositoryImpl @Inject constructor(
                 return Result.success(routes)
             } catch (e: Exception) {
                 android.util.Log.e("RouteRepository", "Ошибка парсинга кэша routes_data_$date", e)
-                // Продолжаем к онлайн-загрузке
             }
-        } else {
-            // Для совместимости: если дата сегодня, пробуем старый ключ
-            val today = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault()).format(java.util.Date())
-            if (date == today) {
-                val cachedJson = prefs.getString("today_routes_data", null)
-                if (!cachedJson.isNullOrEmpty()) {
-                    try {
-                        val gson = com.google.gson.Gson()
-                        val type = com.google.gson.reflect.TypeToken.getParameterized(
-                            java.util.List::class.java,
-                            Route::class.java
-                        ).type
-                        val routes: List<Route> = gson.fromJson(cachedJson, type)
-                        return Result.success(routes)
-                    } catch (e: Exception) {
-                        android.util.Log.e("RouteRepository", "Ошибка парсинга кэша today_routes_data", e)
-                    }
+        }
+
+        // Офлайн — legacy ключ для сегодняшней даты
+        val today = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault()).format(java.util.Date())
+        if (date == today) {
+            val cachedJson = prefs.getString("today_routes_data", null)
+            if (!cachedJson.isNullOrEmpty()) {
+                try {
+                    val gson = com.google.gson.Gson()
+                    val type = com.google.gson.reflect.TypeToken.getParameterized(
+                        java.util.List::class.java,
+                        Route::class.java
+                    ).type
+                    val routes: List<Route> = gson.fromJson(cachedJson, type)
+                    return Result.success(routes)
+                } catch (e: Exception) {
+                    android.util.Log.e("RouteRepository", "Ошибка парсинга кэша today_routes_data", e)
                 }
             }
         }
 
-        // Получаем реальные данные из SharedPreferences
-        val isLoggedIn = prefs.getBoolean("is_logged_in", false)
-        if (!isLoggedIn) {
-            return Result.failure(Exception("Пользователь не авторизован"))
-        }
-        
-        // Если интернета нет — возвращаем ошибку с подсказкой, но кэш уже отдали выше
-        if (!networkUtils.isNetworkAvailable()) {
-            return Result.failure(Exception("Нет интернета и нет кэша за выбранную дату"))
-        }
-
-        // Загружаем маршруты за выбранную дату через API
-        return authRepository.loadRoutesForDate(date)
+        return Result.failure(Exception("Нет интернета и нет кэша за выбранную дату"))
     }
     
     override suspend fun refreshRoutes(date: String): Result<List<Route>> {

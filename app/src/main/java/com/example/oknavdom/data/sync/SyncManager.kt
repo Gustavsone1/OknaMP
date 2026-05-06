@@ -49,6 +49,17 @@ class SyncManager @Inject constructor(
             }
         }
     }
+
+    suspend fun syncAndAwait(): Boolean {
+        return try {
+            pendingRequestSyncService.syncPendingRequests()
+            android.util.Log.d("SyncManager", "syncAndAwait: завершена успешно")
+            true
+        } catch (e: Exception) {
+            android.util.Log.e("SyncManager", "syncAndAwait: ошибка", e)
+            false
+        }
+    }
     
     private fun startPeriodicSync() {
         scope.launch {
