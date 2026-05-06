@@ -13,3 +13,6 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# APK releases — распространяются через GitHub Releases
+apk-releases/
