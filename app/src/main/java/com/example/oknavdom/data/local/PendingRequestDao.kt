@@ -32,5 +32,5 @@ interface PendingRequestDao {
     suspend fun getPendingRequestsCount(): Int
 
     @Query("SELECT COUNT(*) FROM pending_requests WHERE type = :type AND orderNames LIKE :orderNamePrefix")
-    suspend fun countByTypeAndOrderName(type: PendingRequestType, orderNamePrefix: String): Int
+    suspend fun countByTypeAndOrderName(type: String, orderNamePrefix: String): Int
 }
