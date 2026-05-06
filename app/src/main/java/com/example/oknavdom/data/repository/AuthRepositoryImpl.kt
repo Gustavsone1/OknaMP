@@ -612,16 +612,27 @@ class AuthRepositoryImpl @Inject constructor(
                     return@withContext Result.failure(Exception("Водитель не авторизован"))
                 }
 
+                // Если фото уже отправлено — не добавляем в очередь повторно
+                if (isPhotoSent(orderName)) {
+                    android.util.Log.d("AuthRepository", "Фото уже отправлено ранее, пропускаем: $orderName")
+                    return@withContext Result.success(Unit)
+                }
+
                 // Проверяем наличие интернета
                 if (!networkUtils.isNetworkAvailable()) {
                     android.util.Log.d("AuthRepository", "Нет интернета, сохраняем запрос отправки файла в офлайн режиме: $orderName")
-                    
+
+                    if (pendingRequestRepository.hasQueuedRequest(PendingRequestType.SET_FILE, orderName)) {
+                        android.util.Log.d("AuthRepository", "Запрос уже в очереди, пропускаем дубль: $orderName")
+                        return@withContext Result.success(Unit)
+                    }
+
                     // Сохраняем запрос для последующей отправки
                     val requestId = pendingRequestRepository.addPendingRequest(
                         type = PendingRequestType.SET_FILE,
                         orderNames = "$orderName:$fileBase64" // Используем формат "orderName:fileBase64"
                     )
-                    
+
                     android.util.Log.d("AuthRepository", "Запрос отправки файла сохранен с ID: $requestId")
                     return@withContext Result.success(Unit)
                 }
@@ -650,30 +661,38 @@ class AuthRepositoryImpl @Inject constructor(
                 } else {
                     val errorBody = response.errorBody()?.string() ?: "Unknown error"
                     android.util.Log.e("AuthRepository", "HTTP Error ${response.code()}: $errorBody")
-                    
-                    // При ошибке сохраняем запрос для повторной попытки
-                    android.util.Log.d("AuthRepository", "Ошибка отправки, сохраняем запрос для повторной попытки")
-                    pendingRequestRepository.addPendingRequest(
-                        type = PendingRequestType.SET_FILE,
-                        orderNames = "$orderName:$fileBase64"
-                    )
-                    
+
+                    // При ошибке сохраняем в очередь только если ещё не в очереди
+                    if (!pendingRequestRepository.hasQueuedRequest(PendingRequestType.SET_FILE, orderName)) {
+                        android.util.Log.d("AuthRepository", "Ошибка отправки, сохраняем запрос для повторной попытки")
+                        pendingRequestRepository.addPendingRequest(
+                            type = PendingRequestType.SET_FILE,
+                            orderNames = "$orderName:$fileBase64"
+                        )
+                    } else {
+                        android.util.Log.d("AuthRepository", "Ошибка отправки, запрос уже в очереди: $orderName")
+                    }
+
                     Result.failure(Exception("Ошибка отправки файла: ${response.code()}"))
                 }
             } catch (exception: Exception) {
                 android.util.Log.e("AuthRepository", "Ошибка отправки файла", exception)
-                
-                // При любой ошибке сохраняем запрос для повторной попытки
-                android.util.Log.d("AuthRepository", "Исключение при отправке, сохраняем запрос для повторной попытки")
+
+                // При исключении сохраняем в очередь только если ещё не в очереди
                 try {
-                    pendingRequestRepository.addPendingRequest(
-                        type = PendingRequestType.SET_FILE,
-                        orderNames = "$orderName:$fileBase64"
-                    )
+                    if (!pendingRequestRepository.hasQueuedRequest(PendingRequestType.SET_FILE, orderName)) {
+                        android.util.Log.d("AuthRepository", "Исключение при отправке, сохраняем запрос для повторной попытки")
+                        pendingRequestRepository.addPendingRequest(
+                            type = PendingRequestType.SET_FILE,
+                            orderNames = "$orderName:$fileBase64"
+                        )
+                    } else {
+                        android.util.Log.d("AuthRepository", "Исключение при отправке, запрос уже в очереди: $orderName")
+                    }
                 } catch (e: Exception) {
                     android.util.Log.e("AuthRepository", "Ошибка сохранения запроса в офлайн", e)
                 }
-                
+
                 Result.failure(exception)
             }
         }

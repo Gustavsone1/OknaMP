@@ -13,6 +13,7 @@ import com.example.oknavdom.domain.model.SaveUsersRequest
 import com.example.oknavdom.domain.repository.PendingRequestRepository
 import com.example.oknavdom.domain.repository.AuthRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -35,11 +36,11 @@ class PendingRequestSyncService @Inject constructor(
                 return@withContext false
             }
             
-            // Получаем все отложенные запросы
-            val pendingRequests = pendingRequestRepository.getAllPendingRequests()
-            
-            pendingRequests.collect { requests ->
-                for (request in requests) {
+            // Получаем снимок отложенных запросов (first() вместо collect, чтобы избежать
+            // бесконечного цикла: updateRetryCount → Room emit → повторная обработка тех же записей)
+            val requests = pendingRequestRepository.getAllPendingRequests().first()
+
+            for (request in requests) {
                     try {
                         android.util.Log.d("PendingRequestSyncService", "Обрабатываем запрос: ${request.id}, заказы: ${request.orderNames}")
                         
@@ -112,13 +113,19 @@ class PendingRequestSyncService @Inject constructor(
                                 if (parts.size == 2) {
                                     val orderName = parts[0]
                                     val fileBase64 = parts[1]
-                                    
+
+                                    if (authRepository.isPhotoSent(orderName)) {
+                                        android.util.Log.d("PendingRequestSyncService", "Фото уже отправлено, удаляем дубль из очереди: $orderName")
+                                        pendingRequestRepository.deletePendingRequest(request.id)
+                                        continue
+                                    }
+
                                     val setFileRequest = SetFileRequest(
                                         name = "setfile",
                                         ordername = orderName,
                                         file = fileBase64
                                     )
-                                    
+
                                     val response = authApiService.setFile(setFileRequest)
                                     
                                     if (response.isSuccessful) {
@@ -259,8 +266,7 @@ class PendingRequestSyncService @Inject constructor(
                         pendingRequestRepository.updateRetryCount(request.id, request.retryCount + 1)
                     }
                 }
-            }
-            
+
             // Проверяем, есть ли запросы для повторной попытки
             val remainingCount = pendingRequestRepository.getPendingRequestsCount()
             if (remainingCount > 0) {

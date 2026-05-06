@@ -61,6 +61,10 @@ class PendingRequestRepositoryImpl @Inject constructor(
     override suspend fun getPendingRequestsCount(): Int {
         return dao.getPendingRequestsCount()
     }
+
+    override suspend fun hasQueuedRequest(type: PendingRequestType, orderName: String): Boolean {
+        return dao.countByTypeAndOrderName(type, "$orderName:%") > 0
+    }
     
     private fun PendingRequestEntity.toDomainModel(): PendingRequest {
         return PendingRequest(

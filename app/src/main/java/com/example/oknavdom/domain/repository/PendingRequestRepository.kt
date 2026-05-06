@@ -11,4 +11,5 @@ interface PendingRequestRepository {
     suspend fun updateRetryCount(requestId: String, newRetryCount: Int)
     suspend fun deletePendingRequest(requestId: String)
     suspend fun getPendingRequestsCount(): Int
+    suspend fun hasQueuedRequest(type: PendingRequestType, orderName: String): Boolean
 }
