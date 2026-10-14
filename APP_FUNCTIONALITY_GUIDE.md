@@ -1145,3 +1145,29 @@ data class SetTimeResponse(
 - При отсутствии интернета показывается сообщение об ошибке
 - При ошибке сервера показывается сообщение с текстом ошибки
 - Успешная отправка подтверждается Toast-сообщением "Время успешно отправлено"
+
+---
+
+## 🔒 SSL-сертификаты и совместимость со старыми Android
+
+### Назначение
+
+Приложение работает с сервером `https://vdomokna.com/logistic/` только по HTTPS. Телефон должен доверять корневому сертификату, которым подписан SSL-сертификат сервера.
+
+### Проблема (октябрь 2026)
+
+16.09.2026 на сервере установлен новый сертификат GlobalSign (`GlobalSign GCC R46 AlphaSSL CA 2025` → корень `GlobalSign Root R46`). Корня R46 нет в системном хранилище Android 13 и ниже: он появился только в Android 14. На Android 13 хранилище обновляется только вместе с прошивкой, поэтому «обновлённые» телефоны (Honor 50 Lite, Samsung Galaxy M12 и др.) не могли установить соединение: `SSLHandshakeException: Trust anchor for certification path not found`. Приложение не могло войти и загрузить маршруты.
+
+### Решение (v1.62)
+
+- Корневой сертификат `GlobalSign Root R46` встроен в приложение: `app/src/main/res/raw/globalsign_root_r46.pem` (взят из AOSP, SHA-256 `4F:A3:12:6D:8D:3A:11:D1:C4:85:5A:4F:80:7C:BA:D6:CF:91:9D:3A:5A:88:B0:3B:EA:2C:63:72:D9:3C:40:C9`, действует до 2046 г.)
+- `app/src/main/res/xml/network_security_config.xml` — доверять системным сертификатам **и** встроенному R46
+- В `AndroidManifest.xml` подключён `android:networkSecurityConfig`. HTTP (cleartext) по-прежнему разрешён через `cleartextTrafficPermitted="true"`
+
+### Если сервер снова сменит сертификат
+
+1. Посмотреть цепочку: `openssl s_client -connect vdomokna.com:443 -servername vdomokna.com -showcerts`
+2. Проверить, есть ли корень в нужной версии Android: в AOSP `platform/system/ca-certificates`, ветка `androidXX-release`, файл `<subject_hash_old>.0`
+3. Если корня нет, добавить его PEM в `res/raw/` и строку `<certificates src="@raw/..."/>` в `network_security_config.xml`
+
+Проверка на эмуляторе: образ API 33 (Android 13) воспроизводит проблему, образ API 34+ — нет.

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Сервер vdomokna.com с 16.09.2026 использует сертификат GlobalSign (корень GlobalSign Root R46).
+    Этого корня нет в системном хранилище Android 13 и ниже (появился в Android 14),
+    поэтому на старых телефонах HTTPS-запросы падали с "Trust anchor for certification path not found".
+    Добавляем корень R46 в доверенные к системным сертификатам.
+-->
+<network-security-config>
+    <!-- cleartextTrafficPermitted сохраняет прежнее поведение android:usesCleartextTraffic="true" -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/globalsign_root_r46" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

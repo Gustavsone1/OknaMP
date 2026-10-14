@@ -64,3 +64,8 @@ git commit -m "сохранение состояния перед: <кратко
 **Что сделано:** Устранены две корневые причины: (1) `PendingRequestSyncService` использовал `collect` на Room Flow вместо `first()` — каждый вызов `updateRetryCount` вызывал новую эмиссию Flow и повторную обработку тех же записей в тугом цикле; (2) `AuthRepositoryImpl.setFile` добавлял фото в очередь при любой ошибке без проверки на дубликаты. Добавлены проверки `isPhotoSent` и `hasQueuedRequest` перед добавлением в очередь.  
 **Зачем:** У 2–3 водителей одно фото акта попадало в 1С по 20–30 раз из-за нестабильной сети. Каждая неудачная попытка отправки запускала повторную обработку всей очереди.  
 **Файлы:** `PendingRequestSyncService.kt`, `AuthRepositoryImpl.kt`, `PendingRequestDao.kt`, `PendingRequestRepository.kt` (interface), `PendingRequestRepositoryImpl.kt`
+
+### [2026-10-14] Фикс: приложение не работало на Android 13 после смены SSL-сертификата сервера (v1.62)
+**Что сделано:** В приложение встроен корневой сертификат GlobalSign Root R46 (из AOSP, отпечаток сверен с сервером) и подключён `network_security_config`: доверять системным сертификатам + R46. Cleartext-трафик оставлен разрешённым, как раньше. Собран APK v1.62 (подписан тем же ключом, что v1.61, ставится поверх).
+**Зачем:** 16.09.2026 на vdomokna.com поставили сертификат GlobalSign с корнем R46, которого нет в Android ≤13 (добавлен в Android 14). У водителей с Android 13 (Honor 50 Lite, Samsung M12) все HTTPS-запросы падали с ошибкой доверия сертификату.
+**Файлы:** `app/src/main/res/raw/globalsign_root_r46.pem` (новый), `app/src/main/res/xml/network_security_config.xml` (новый), `app/src/main/AndroidManifest.xml`, `APP_FUNCTIONALITY_GUIDE.md`
